@@ -2,6 +2,8 @@ package com.creatorlog.app.ui.screens
 
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -15,8 +17,16 @@ import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -38,169 +48,108 @@ import java.text.NumberFormat
 import java.text.SimpleDateFormat
 import java.util.*
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun PromotionStatsCard(
-    stats: PromotionStats,
-    hasPromotions: Boolean,
-    onViewAll: () -> Unit,
-    onAddPromotion: () -> Unit
-) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(DesignSystem.CornerRadiusLarge),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = androidx.compose.foundation.BorderStroke(DesignSystem.BorderThickness, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-    ) {
-        Column(modifier = Modifier.padding(DesignSystem.CardPadding)) {
-            Text("Promotion Earnings", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-            
+fun PromotionStatsCard(stats: PromotionStats, hasPromotions: Boolean, onViewAll: () -> Unit, onAddPromotion: () -> Unit) {
+    val palette = referencePalette
+    MaterialTheme(colorScheme = MaterialTheme.colorScheme.copy(primary = palette.accent, surface = palette.surface, onSurface = palette.ink, onSurfaceVariant = palette.secondary, outlineVariant = palette.soft)) {
+    Surface(shape = RoundedCornerShape(24.dp), color = palette.surface, contentColor = palette.ink, shadowElevation = 4.dp, border = androidx.compose.foundation.BorderStroke(1.dp, palette.edge), modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            FlowRow(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("Promotion Earnings", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 12.dp))
+                if (hasPromotions) TextButton(onClick = onViewAll, colors = ButtonDefaults.textButtonColors(containerColor = palette.soft, contentColor = palette.ink)) {
+                    Text("View All")
+                    Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, modifier = Modifier.size(18.dp))
+                }
+            }
             if (!hasPromotions) {
-                Spacer(modifier = Modifier.height(DesignSystem.SpacingMedium))
-                Text("No promotions yet", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                Text("No promotions yet", style = MaterialTheme.typography.titleSmall)
                 Text("Start tracking your promotion income.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(modifier = Modifier.height(DesignSystem.SpacingLarge))
-                Button(
-                    onClick = onAddPromotion,
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(DesignSystem.CornerRadiusSmall)
-                ) {
-                    Icon(Icons.Default.Add, contentDescription = null)
-                    Spacer(modifier = Modifier.width(DesignSystem.SpacingSmall))
-                    Text("Add Promotion")
-                }
             } else {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    // Title already above, but we can put "View All" here
-                    Spacer(modifier = Modifier.weight(1f))
-                    TextButton(onClick = onViewAll) {
-                        Text("View All")
-                        Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, modifier = Modifier.size(16.dp))
-                    }
-                }
-
                 Text("Total Earnings", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(
-                    text = formatCurrency(stats.totalEarnings),
-                    style = MaterialTheme.typography.headlineMedium,
-                    fontWeight = FontWeight.Black
-                )
-
-                Spacer(modifier = Modifier.height(DesignSystem.SpacingLarge))
-
-                // Monthly Chart
-                if (stats.monthlyEarnings.isNotEmpty()) {
-                    MonthlyEarningsChart(earnings = stats.monthlyEarnings)
-                    Spacer(modifier = Modifier.height(DesignSystem.SpacingLarge))
+                Text(formatCurrency(stats.totalEarnings), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                if (stats.monthlyEarnings.isNotEmpty()) MonthlyEarningsChart(stats.monthlyEarnings)
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                val summaryWidth = 84.dp * LocalDensity.current.fontScale
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp), maxItemsInEachRow = 3) {
+                    EarningSummaryItem("Paid", stats.paidEarnings, creatorLogStatusColors.success, Modifier.weight(1f).widthIn(min = summaryWidth))
+                    EarningSummaryItem("Pending", stats.pendingEarnings, creatorLogStatusColors.warning, Modifier.weight(1f).widthIn(min = summaryWidth))
+                    EarningSummaryItem("Partial", stats.partiallyPaidEarnings, creatorLogStatusColors.warning, Modifier.weight(1f).widthIn(min = summaryWidth))
                 }
-
-                // Summaries
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DesignSystem.SpacingNormal)) {
-                    EarningSummaryItem(
-                        label = "Paid",
-                        amount = stats.paidEarnings,
-                        color = StatusPosted,
-                        modifier = Modifier.weight(1f)
-                    )
-                    EarningSummaryItem(
-                        label = "Pending",
-                        amount = stats.pendingEarnings,
-                        color = StatusScheduled,
-                        modifier = Modifier.weight(1f)
-                    )
-                    EarningSummaryItem(
-                        label = "Partial",
-                        amount = stats.partiallyPaidEarnings,
-                        color = StatusScheduled,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(DesignSystem.SpacingLarge))
-
-                Button(
-                    onClick = onAddPromotion,
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(DesignSystem.CornerRadiusSmall)
-                ) {
-                    Icon(Icons.Default.Add, contentDescription = null)
-                    Spacer(modifier = Modifier.width(DesignSystem.SpacingSmall))
-                    Text("Add Promotion")
-                }
+            }
+            OutlinedButton(onClick = onAddPromotion, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp), shape = MaterialTheme.shapes.medium) {
+                Icon(Icons.Default.Add, contentDescription = null)
+                Spacer(Modifier.width(8.dp))
+                Text("Add Promotion")
             }
         }
     }
 }
+}
 
 @Composable
 fun MonthlyEarningsChart(earnings: List<com.creatorlog.app.ui.MonthlyEarning>) {
+    if (earnings.isEmpty()) return
     val maxVal = earnings.maxOfOrNull { it.amount }?.coerceAtLeast(1.0) ?: 1.0
     val maxBarHeight = 85.dp
-    
-    val accessibilityDescription = remember(earnings) {
-        val valuesDescription = earnings.asReversed().joinToString(", ") { 
-            "${it.monthYear} ${formatCurrency(it.amount)}" 
+    val amounts = earnings.map { if (it.amount == 0.0) "₹0" else formatCurrency(it.amount).removeSuffix(".00") }
+    val textStyle = MaterialTheme.typography.labelSmall
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val minimumColumn = with(density) {
+        (earnings.indices.maxOf { index ->
+            maxOf(measurer.measure(AnnotatedString(amounts[index]), textStyle).size.width,
+                measurer.measure(AnnotatedString(earnings[index].monthYear), textStyle).size.width)
+        }).toDp() + 12.dp
+    }.coerceAtLeast(40.dp)
+    var revealed by rememberSaveable(earnings) { mutableStateOf(false) }
+    val reveal = remember(earnings) { Animatable(if (revealed) 1f else 0f) }
+    LaunchedEffect(earnings) {
+        if (!revealed) {
+            reveal.animateTo(1f, tween(DesignSystem.AnimationDurationLong, easing = FastOutSlowInEasing))
+            revealed = true
         }
-        "Monthly promotion earnings for the last ${earnings.size} months. $valuesDescription"
     }
-
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(145.dp)
-            .padding(vertical = 4.dp)
-            .semantics { contentDescription = accessibilityDescription }
-    ) {
+    BoxWithConstraints(Modifier.fillMaxWidth().testTag("monthly_earnings_chart")) {
+        val columnWidth = maxOf(minimumColumn, (maxWidth - 8.dp * (earnings.size - 1)) / earnings.size)
+        val needsScroll = columnWidth * earnings.size + 8.dp * (earnings.size - 1) > maxWidth
+        Column {
         Row(
-            modifier = Modifier.fillMaxSize(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.Bottom
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Bottom
         ) {
-            earnings.forEach { earning ->
-                val barHeight = if (maxVal > 0) {
-                    (maxBarHeight * (earning.amount / maxVal).toFloat()).coerceAtLeast(4.dp)
-                } else 4.dp
-
-                val displayAmount = if (earning.amount == 0.0) "₹0" else formatCurrency(earning.amount).removeSuffix(".00")
-                
+            earnings.forEachIndexed { index, earning ->
+                val barHeight = maxBarHeight * (earning.amount / maxVal).toFloat().coerceIn(0f, 1f)
                 Column(
-                    modifier = Modifier.weight(1f),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Bottom
+                    Modifier.width(columnWidth).semantics(mergeDescendants = true) {
+                        contentDescription = "${earning.monthYear} ${formatCurrency(earning.amount)}"
+                    }, horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Text(
-                        text = displayAmount,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontSize = 9.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(barHeight)
-                            .clip(RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp))
-                            .background(
-                                brush = Brush.verticalGradient(
-                                    listOf(SecondaryPurple, SecondaryPurple.copy(alpha = 0.6f))
-                                )
-                            )
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = earning.monthYear,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontSize = 9.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
-                    )
+                    // Reserve equal plot height. Labels always show the final real amount;
+                    // the entrance mask reveals geometry without changing the dataset or scale.
+                    Spacer(Modifier.height(maxBarHeight - barHeight))
+                    Text(amounts[index], style = textStyle, color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
+                    Spacer(Modifier.height(4.dp))
+                    Box(Modifier.fillMaxWidth().height(barHeight), contentAlignment = Alignment.BottomCenter) {
+                        if (earning.amount > 0.0) {
+                            Box(Modifier.width(24.dp).fillMaxHeight()
+                                .drawWithContent {
+                                    clipRect(top = size.height * (1f - reveal.value)) { this@drawWithContent.drawContent() }
+                                }
+                                .clip(RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp))
+                                .background(MaterialTheme.colorScheme.primary))
+                        }
+                    }
+                    // All columns share this baseline; a zero has no filled bar above it.
+                    HorizontalDivider(Modifier.width(24.dp), color = MaterialTheme.colorScheme.outline)
+                    Spacer(Modifier.height(6.dp))
+                    Text(earning.monthYear, style = textStyle, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                 }
             }
+        }
+        if (needsScroll) {
+            Text("Swipe to see all months", style = textStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
         }
     }
 }
@@ -224,8 +173,10 @@ fun EarningSummaryItem(label: String, amount: Double, color: Color, modifier: Mo
 fun PromotionGridItem(
     promotion: Promotion,
     onClick: () -> Unit,
-    onDelete: () -> Unit
+    onDelete: () -> Unit,
+    referenceStyle: Boolean = false
 ) {
+    val palette = referencePalette
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     val context = androidx.compose.ui.platform.LocalContext.current
 
@@ -233,21 +184,25 @@ fun PromotionGridItem(
         onClick = onClick,
         modifier = Modifier
             .fillMaxWidth()
-            .height(180.dp)
-            .workspacePressAnimation(),
-        shape = RoundedCornerShape(DesignSystem.CornerRadiusLarge),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            .heightIn(min = 180.dp),
+        shape = RoundedCornerShape(if (referenceStyle) 24.dp else DesignSystem.CornerRadiusLarge),
+        colors = if (referenceStyle) CardDefaults.cardColors(containerColor = palette.surface, contentColor = palette.ink) else CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        elevation = if (referenceStyle) CardDefaults.cardElevation(defaultElevation = 3.dp) else CardDefaults.cardElevation(),
         border = androidx.compose.foundation.BorderStroke(
             DesignSystem.BorderThickness,
-            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+            if (referenceStyle) palette.edge else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
         )
     ) {
-        Column(modifier = Modifier.padding(DesignSystem.SpacingMedium).fillMaxSize()) {
+        Column(modifier = Modifier.padding(DesignSystem.SpacingMedium)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.Top
             ) {
+                if (referenceStyle) {
+                    Icon(Icons.Default.Campaign, contentDescription = null, tint = palette.accent,
+                        modifier = Modifier.size(40.dp).background(palette.soft, RoundedCornerShape(12.dp)).padding(8.dp))
+                }
                 PaymentStatusBadge(status = promotion.paymentStatus)
             }
 
@@ -265,25 +220,25 @@ fun PromotionGridItem(
                 Text(
                     text = promotion.client,
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary,
+                    color = if (referenceStyle) palette.accent else MaterialTheme.colorScheme.primary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
 
-            Spacer(modifier = Modifier.weight(1f))
+            Spacer(modifier = Modifier.height(DesignSystem.SpacingNormal))
 
             Text(
                 text = if (promotion.amount == 0.0) "Amount TBD" else formatCurrency(promotion.amount),
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Black
+                style = if (referenceStyle) MaterialTheme.typography.titleMedium else MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold
             )
 
             if (promotion.paymentDate != null) {
                 Text(
-                    text = "Paid on ${SimpleDateFormat("dd MMM yyyy", Locale.getDefault()).format(Date(promotion.paymentDate))}",
+                    text = "${if (promotion.paymentStatus == PaymentStatus.PAID) "Paid on" else "Payment date:"} ${SimpleDateFormat("dd MMM yyyy", Locale.getDefault()).format(Date(promotion.paymentDate))}",
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                    color = if (referenceStyle) palette.secondary else MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 2.dp)
                 )
             }
@@ -299,7 +254,7 @@ fun PromotionGridItem(
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                             com.creatorlog.app.util.openContentLink(context, promotion.contentLink)
                         },
-                        modifier = Modifier.size(32.dp)
+                        modifier = Modifier.size(48.dp)
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.OpenInNew,
@@ -314,7 +269,7 @@ fun PromotionGridItem(
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         onDelete()
                     },
-                    modifier = Modifier.size(32.dp)
+                    modifier = Modifier.size(48.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Default.Delete,
@@ -328,43 +283,52 @@ fun PromotionGridItem(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PromotionItem(
     promotion: Promotion,
     onClick: () -> Unit,
-    onDelete: () -> Unit
+    onDelete: () -> Unit,
+    referenceStyle: Boolean = false
 ) {
+    val palette = referencePalette
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     val context = androidx.compose.ui.platform.LocalContext.current
 
     Card(
         onClick = onClick,
-        modifier = Modifier.fillMaxWidth().workspacePressAnimation(),
-        shape = RoundedCornerShape(DesignSystem.CornerRadiusMedium),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = androidx.compose.foundation.BorderStroke(DesignSystem.BorderThickness, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(if (referenceStyle) 24.dp else DesignSystem.CornerRadiusMedium),
+        colors = if (referenceStyle) CardDefaults.cardColors(containerColor = palette.surface, contentColor = palette.ink) else CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        elevation = if (referenceStyle) CardDefaults.cardElevation(defaultElevation = 3.dp) else CardDefaults.cardElevation(),
+        border = androidx.compose.foundation.BorderStroke(DesignSystem.BorderThickness, if (referenceStyle) palette.edge else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
     ) {
-        Row(
+        FlowRow(
             modifier = Modifier.padding(DesignSystem.SpacingMedium),
-            verticalAlignment = Alignment.CenterVertically
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Column(modifier = Modifier.weight(1f)) {
+            Column(modifier = Modifier.weight(1f).widthIn(min = 180.dp * LocalDensity.current.fontScale)) {
+                if (referenceStyle) {
+                    Icon(Icons.Default.Campaign, contentDescription = null, tint = palette.accent,
+                        modifier = Modifier.padding(bottom = 8.dp).size(32.dp))
+                }
                 Text(promotion.promotionTitle, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (!promotion.client.isNullOrBlank()) {
-                    Text(promotion.client, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                    Text(promotion.client, style = MaterialTheme.typography.bodySmall, color = if (referenceStyle) palette.accent else MaterialTheme.colorScheme.primary)
                 }
                 if (promotion.paymentDate != null) {
                     Text(
-                        text = "Paid on ${SimpleDateFormat("dd MMM yyyy", Locale.getDefault()).format(Date(promotion.paymentDate))}",
+                        text = "${if (promotion.paymentStatus == PaymentStatus.PAID) "Paid on" else "Payment date:"} ${SimpleDateFormat("dd MMM yyyy", Locale.getDefault()).format(Date(promotion.paymentDate))}",
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+                        color = if (referenceStyle) palette.secondary else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
                     text = if (promotion.amount == 0.0) "Amount TBD" else formatCurrency(promotion.amount), 
-                    style = MaterialTheme.typography.labelLarge, 
-                    fontWeight = FontWeight.Black
+                    style = if (referenceStyle) MaterialTheme.typography.titleMedium else MaterialTheme.typography.labelLarge, 
+                    fontWeight = FontWeight.SemiBold
                 )
             }
 
@@ -395,9 +359,9 @@ fun PromotionItem(
 @Composable
 fun PaymentStatusBadge(status: PaymentStatus) {
     val (color, label) = when (status) {
-        PaymentStatus.PAID -> StatusPosted to "Paid"
-        PaymentStatus.PENDING -> StatusScheduled to "Pending"
-        PaymentStatus.PARTIALLY_PAID -> StatusScheduled to "Partial"
+        PaymentStatus.PAID -> creatorLogStatusColors.success to "Paid"
+        PaymentStatus.PENDING -> creatorLogStatusColors.warning to "Pending"
+        PaymentStatus.PARTIALLY_PAID -> creatorLogStatusColors.warning to "Partial"
     }
 
     Surface(
@@ -427,5 +391,55 @@ fun formatCurrency(amount: Double): String {
         format?.format(amount) ?: "₹${String.format(Locale.getDefault(), "%.2f", amount)}"
     } catch (_: Exception) {
         "₹${String.format(Locale.getDefault(), "%.2f", amount)}"
+    }
+}
+
+/** Read-only overview for Promotions. Dashboard's earnings card remains independent. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun PromotionsFinancialSummary(stats: PromotionStats, modifier: Modifier = Modifier) {
+    val palette = referencePalette
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Surface(
+            shape = RoundedCornerShape(24.dp), color = palette.surface, contentColor = palette.ink,
+            shadowElevation = 3.dp, border = androidx.compose.foundation.BorderStroke(1.dp, palette.edge)
+        ) {
+            Box(Modifier.fillMaxWidth()) {
+                LandscapeBackdrop(Modifier.matchParentSize().alpha(0.12f))
+                Row(Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Icon(Icons.Default.TrendingUp, contentDescription = null, tint = palette.accent,
+                        modifier = Modifier.size(48.dp).background(palette.soft, CircleShape).padding(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("Total Earnings", style = MaterialTheme.typography.labelLarge, color = palette.secondary)
+                        Text(formatCurrency(stats.totalEarnings), style = MaterialTheme.typography.headlineMedium,
+                            fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp), maxItemsInEachRow = 3) {
+            val minimumWidth = 88.dp * LocalDensity.current.fontScale
+            PromotionPaymentSummary("Paid", stats.paidEarnings, creatorLogStatusColors.success, Modifier.weight(1f).widthIn(min = minimumWidth))
+            PromotionPaymentSummary("Pending", stats.pendingEarnings, creatorLogStatusColors.warning, Modifier.weight(1f).widthIn(min = minimumWidth))
+            PromotionPaymentSummary("Partial", stats.partiallyPaidEarnings, creatorLogStatusColors.warning, Modifier.weight(1f).widthIn(min = minimumWidth))
+        }
+    }
+}
+
+@Composable
+private fun PromotionPaymentSummary(label: String, amount: Double, color: Color, modifier: Modifier) {
+    val palette = referencePalette
+    Surface(modifier, shape = RoundedCornerShape(20.dp), color = palette.surface,
+        contentColor = palette.ink, shadowElevation = 2.dp,
+        border = androidx.compose.foundation.BorderStroke(1.dp, palette.edge)) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Box(Modifier.size(8.dp).background(color, CircleShape))
+                Text(label, style = MaterialTheme.typography.labelMedium, color = palette.secondary)
+            }
+            Text(if (amount == 0.0) "₹0" else formatCurrency(amount),
+                style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        }
     }
 }

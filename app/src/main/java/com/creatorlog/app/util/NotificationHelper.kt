@@ -9,6 +9,8 @@ import com.creatorlog.app.MainActivity
 import com.creatorlog.app.data.model.Reminder
 import com.creatorlog.app.data.model.RepeatType
 
+private const val DEFAULT_REMINDER_TIME_MS = 9 * 60 * 60 * 1000L
+
 class NotificationHelper(private val context: Context) {
     private val channelId = "reminder_channel"
     private val channelName = "Reminders"
@@ -45,7 +47,7 @@ class NotificationHelper(private val context: Context) {
         )
 
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        var triggerAt = reminder.reminderDate + (reminder.reminderTime ?: 0L)
+        var triggerAt = reminder.reminderDate + (reminder.reminderTime ?: DEFAULT_REMINDER_TIME_MS)
 
         // If triggerAt is in the past and it's a recurring reminder, calculate next occurrence
         if (triggerAt <= System.currentTimeMillis() && reminder.repeatType != RepeatType.NONE) {
@@ -53,32 +55,37 @@ class NotificationHelper(private val context: Context) {
         }
 
         if (triggerAt > System.currentTimeMillis()) {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                if (alarmManager.canScheduleExactAlarms()) {
-                    alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pendingIntent)
-                } else {
-                    alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pendingIntent)
-                }
-            } else {
-                alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pendingIntent)
-            }
+            alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pendingIntent)
         }
     }
 
     private fun calculateNextOccurrence(currentTriggerAt: Long, repeatType: RepeatType): Long {
-        val calendar = java.util.Calendar.getInstance().apply { timeInMillis = currentTriggerAt }
         val now = System.currentTimeMillis()
-        
-        while (calendar.timeInMillis <= now) {
-            when (repeatType) {
-                RepeatType.DAILY -> calendar.add(java.util.Calendar.DAY_OF_YEAR, 1)
-                RepeatType.WEEKLY -> calendar.add(java.util.Calendar.WEEK_OF_YEAR, 1)
-                RepeatType.MONTHLY -> calendar.add(java.util.Calendar.MONTH, 1)
-                RepeatType.YEARLY -> calendar.add(java.util.Calendar.YEAR, 1)
-                else -> return calendar.timeInMillis // Should not happen for NONE
+        if (repeatType == RepeatType.MONTHLY || repeatType == RepeatType.YEARLY) {
+            var k = 1
+            while (true) {
+                val calendar = java.util.Calendar.getInstance().apply { timeInMillis = currentTriggerAt }
+                if (repeatType == RepeatType.MONTHLY) {
+                    calendar.add(java.util.Calendar.MONTH, k)
+                } else {
+                    calendar.add(java.util.Calendar.YEAR, k)
+                }
+                if (calendar.timeInMillis > now) {
+                    return calendar.timeInMillis
+                }
+                k++
             }
+        } else {
+            val calendar = java.util.Calendar.getInstance().apply { timeInMillis = currentTriggerAt }
+            while (calendar.timeInMillis <= now) {
+                when (repeatType) {
+                    RepeatType.DAILY -> calendar.add(java.util.Calendar.DAY_OF_YEAR, 1)
+                    RepeatType.WEEKLY -> calendar.add(java.util.Calendar.WEEK_OF_YEAR, 1)
+                    else -> return calendar.timeInMillis
+                }
+            }
+            return calendar.timeInMillis
         }
-        return calendar.timeInMillis
     }
 
     fun cancelReminder(reminderId: Int) {
@@ -110,7 +117,7 @@ class NotificationHelper(private val context: Context) {
         val notification = NotificationCompat.Builder(context, channelId).apply {
             setContentTitle(title)
             setContentText(note)
-            setSmallIcon(com.creatorlog.app.R.mipmap.ic_launcher)
+            setSmallIcon(com.creatorlog.app.R.drawable.ic_stat_reminder)
             setAutoCancel(true)
             setContentIntent(pendingIntent)
             setPriority(NotificationCompat.PRIORITY_HIGH)

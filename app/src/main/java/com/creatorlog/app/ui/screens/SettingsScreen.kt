@@ -2,6 +2,13 @@ package com.creatorlog.app.ui.screens
 
 import android.content.pm.PackageManager
 import android.os.Build
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -19,10 +26,24 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.creatorlog.app.ui.TrackerViewModel
 import com.creatorlog.app.ui.theme.DesignSystem
+import com.creatorlog.app.ui.theme.referencePalette
 import com.creatorlog.app.util.sendFeedbackEmail
 import androidx.compose.ui.platform.LocalContext
 
-@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SettingsReferenceTheme(content: @Composable () -> Unit) {
+    val palette = referencePalette
+    MaterialTheme(colorScheme = MaterialTheme.colorScheme.copy(
+        primary = palette.accent, onPrimary = palette.background,
+        primaryContainer = palette.soft, onPrimaryContainer = palette.ink,
+        background = palette.background, onBackground = palette.ink,
+        surface = palette.surface, onSurface = palette.ink,
+        surfaceVariant = palette.soft, onSurfaceVariant = palette.secondary,
+        outline = palette.secondary, outlineVariant = palette.edge
+    ), content = content)
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(
     onBack: () -> Unit,
@@ -43,25 +64,28 @@ fun SettingsScreen(
             null
         }
     }
-    val versionName = packageInfo?.versionName ?: "1.6.0"
+    val versionName = packageInfo?.versionName ?: "1.8.0"
     val versionCode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-        packageInfo?.longVersionCode?.toString() ?: "6"
+        packageInfo?.longVersionCode?.toString() ?: "9"
     } else {
         @Suppress("DEPRECATION")
-        packageInfo?.versionCode?.toString() ?: "6"
+        packageInfo?.versionCode?.toString() ?: "9"
     }
 
     var showWhatsNew by remember { mutableStateOf(false) }
     var showThemeDialog by remember { mutableStateOf(false) }
 
+    SettingsReferenceTheme {
     Scaffold(
+        containerColor = referencePalette.background,
         contentWindowInsets = WindowInsets.safeDrawing,
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
-                title = { Text("Settings", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = referencePalette.background),
+                title = { Text("Settings", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold) },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
+                    IconButton(onClick = onBack, modifier = Modifier.size(DesignSystem.MinimumTouchTarget)) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", modifier = Modifier.size(DesignSystem.IconSizeMedium))
                     }
                 }
@@ -75,7 +99,7 @@ fun SettingsScreen(
                 .navigationBarsPadding()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = DesignSystem.ScreenPadding),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            verticalArrangement = Arrangement.spacedBy(DesignSystem.SectionSpacing)
         ) {
             Spacer(modifier = Modifier.height(8.dp))
 
@@ -97,6 +121,8 @@ fun SettingsScreen(
             // Backup & Restore Section
             SettingsSection(title = "Backup & Restore") {
                 BackupSection(viewModel = viewModel, snackbarHostState = snackbarHostState)
+                AutoBackupSettingsCard()
+                AutoBackupRestoreRow(viewModel = viewModel, snackbarHostState = snackbarHostState)
             }
 
             // What's New Section
@@ -111,32 +137,33 @@ fun SettingsScreen(
 
             // About Section
             SettingsSection(title = "About") {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth().padding(DesignSystem.CardPadding),
+                    horizontalArrangement = Arrangement.spacedBy(DesignSystem.SpacingMedium),
+                    verticalArrangement = Arrangement.spacedBy(DesignSystem.SpacingSmall)
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
+                    Column(modifier = Modifier.widthIn(max = 320.dp)) {
                         Text(
                             text = "CreatorLog",
                             style = MaterialTheme.typography.bodyLarge,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = MaterialTheme.colorScheme.primary
+                            fontWeight = FontWeight.SemiBold,
+                            color = referencePalette.accent
                         )
                         Text(
                             text = "Content management for creators",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = referencePalette.secondary
                         )
                     }
                     Text(
                         text = "v$versionName",
                         style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.primary,
-                        fontWeight = FontWeight.Bold
+                        color = referencePalette.accent,
+                        fontWeight = FontWeight.SemiBold
                     )
                 }
                 
-                HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+                HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = referencePalette.edge)
                 
                 InfoItem(label = "Build", value = versionCode)
                 InfoItem(label = "Developer", value = "Alpha1ne")
@@ -144,8 +171,8 @@ fun SettingsScreen(
                 Text(
                     text = "© 2026 Alpha1ne. All rights reserved.",
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                    modifier = Modifier.padding(start = 16.dp, top = 8.dp, bottom = 12.dp)
+                    color = referencePalette.secondary,
+                    modifier = Modifier.padding(horizontal = DesignSystem.CardPadding, vertical = DesignSystem.SpacingNormal)
                 )
             }
 
@@ -182,53 +209,61 @@ fun SettingsScreen(
             }
         )
     }
+    }
 }
 
 @Composable
 fun ThemeSelectionDialog(currentMode: Int, onDismiss: () -> Unit, onSelect: (Int) -> Unit) {
+    SettingsReferenceTheme {
     AlertDialog(
+        containerColor = referencePalette.surface,
+        tonalElevation = 0.dp,
         onDismissRequest = onDismiss,
-        title = { Text("Select Theme", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold) },
+        title = { Text("Select Theme", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold) },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(rememberScrollState()).selectableGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf("System Default" to 0, "Light Mode" to 1, "Dark Mode" to 2).forEach { (label, value) ->
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { onSelect(value) }
-                            .padding(vertical = 12.dp)
+                            .heightIn(min = DesignSystem.MinimumTouchTarget)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(if (currentMode == value) referencePalette.soft else referencePalette.surface)
+                            .selectable(selected = currentMode == value, role = Role.RadioButton, onClick = { onSelect(value) })
+                            .padding(vertical = DesignSystem.SpacingNormal)
                     ) {
-                        RadioButton(selected = currentMode == value, onClick = { onSelect(value) })
+                        RadioButton(selected = currentMode == value, onClick = null)
                         Spacer(modifier = Modifier.width(12.dp))
-                        Text(label, style = MaterialTheme.typography.bodyLarge)
+                        Text(label, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
                     }
                 }
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
+            TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = DesignSystem.MinimumTouchTarget)) { Text("Cancel") }
         },
         shape = RoundedCornerShape(DesignSystem.CornerRadiusLarge)
     )
+    }
 }
 
 @Composable
 fun SettingsSection(title: String, content: @Composable ColumnScope.() -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
-            text = title.uppercase(), 
-            style = MaterialTheme.typography.labelMedium, 
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.padding(start = 8.dp)
+            text = title, 
+            style = MaterialTheme.typography.titleSmall, 
+            fontWeight = FontWeight.SemiBold,
+            color = referencePalette.accent,
+            modifier = Modifier.padding(start = DesignSystem.SpacingSmall).semantics { heading() }
         )
         Card(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(DesignSystem.CornerRadiusMedium),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            border = androidx.compose.foundation.BorderStroke(DesignSystem.BorderThickness, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
-            elevation = CardDefaults.cardElevation(defaultElevation = 0.5.dp)
+            shape = RoundedCornerShape(24.dp),
+            colors = CardDefaults.cardColors(containerColor = referencePalette.surface),
+            border = androidx.compose.foundation.BorderStroke(DesignSystem.BorderThickness, referencePalette.edge),
+            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
         ) {
             Column(modifier = Modifier.padding(vertical = 4.dp)) {
                 content()
@@ -242,60 +277,65 @@ fun ActionItem(label: String, description: String? = null, icon: ImageVector, on
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable { onClick() }
+            .heightIn(min = DesignSystem.MinimumTouchTarget)
+            .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Surface(
             modifier = Modifier.size(36.dp),
-            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.1f),
-            shape = RoundedCornerShape(8.dp)
+            color = referencePalette.soft,
+            shape = RoundedCornerShape(12.dp)
         ) {
             Box(contentAlignment = Alignment.Center) {
-                Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                Icon(icon, contentDescription = null, tint = referencePalette.accent, modifier = Modifier.size(20.dp))
             }
         }
         Spacer(modifier = Modifier.width(16.dp))
         Column(modifier = Modifier.weight(1f)) {
-            Text(label, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Bold)
+            Text(label, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, color = referencePalette.ink)
             if (description != null) {
-                Text(description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(description, style = MaterialTheme.typography.bodySmall, color = referencePalette.secondary)
             }
         }
         Icon(
             Icons.Default.ChevronRight, 
             contentDescription = null, 
-            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
+            tint = referencePalette.secondary,
             modifier = Modifier.size(20.dp)
         )
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun InfoItem(label: String, value: String) {
-    Row(
+    FlowRow(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
+        horizontalArrangement = Arrangement.spacedBy(DesignSystem.SpacingMedium),
+        verticalArrangement = Arrangement.spacedBy(DesignSystem.SpacingTiny)
     ) {
-        Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(value, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
+        Text(label, modifier = Modifier.widthIn(min = 96.dp), style = MaterialTheme.typography.bodyMedium, color = referencePalette.secondary)
+        Text(value, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = referencePalette.ink)
     }
 }
 
 @Composable
 fun WhatsNewDialog(versionName: String, versionCode: String, onDismiss: () -> Unit) {
+    SettingsReferenceTheme {
     AlertDialog(
+        containerColor = referencePalette.surface,
+        tonalElevation = 0.dp,
         onDismissRequest = onDismiss,
         confirmButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = DesignSystem.MinimumTouchTarget)) {
                 Text("Got it")
             }
         },
         title = {
             Column {
-                Text("What's New", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                Text("CreatorLog $versionName", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                Text("What's New", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+                Text("CreatorLog $versionName", style = MaterialTheme.typography.labelMedium, color = referencePalette.accent)
             }
         },
         text = {
@@ -304,7 +344,23 @@ fun WhatsNewDialog(versionName: String, versionCode: String, onDismiss: () -> Un
                 verticalArrangement = Arrangement.spacedBy(DesignSystem.SpacingLarge)
             ) {
                 WhatsNewSection(
-                    title = "NEW IN V1.7.0",
+                    title = "NEW IN V1.8.0",
+                    items = listOf(
+                        "Automatic daily backup" to "Turn it on in Settings > Backup & Restore. CreatorLog saves a backup on your device once a day and keeps the last 7. You can restore any of them from the same screen."
+                    )
+                )
+
+                WhatsNewSection(
+                    title = "PREVIOUSLY IN V1.7.1",
+                    items = listOf(
+                        "Backup & Restore Reliability" to "• Promotions with a zero amount are now restored.\n• Restoring the same backup again no longer creates duplicates.\n• Spreadsheet (CSV) files with multi-line notes now restore correctly.\n• A clear message now appears when a file cannot be read.",
+                        "Reminders" to "• Monthly and yearly repeats now stay on the correct day.\n• Reminders without a set time now notify at 9:00 AM.\n• Repeating reminders are more reliable after a restart.\n• New notification icon.",
+                        "Date Picker" to "• Editing an existing date no longer shifts it back by one day."
+                    )
+                )
+
+                WhatsNewSection(
+                    title = "PREVIOUSLY IN V1.7.0",
                     items = listOf(
                         "Promotion Earnings Chart Improvements" to "• View the exact earnings amount displayed above each month's bar.\n• Quickly compare monthly promotion earnings at a glance.\n• Improved chart readability while keeping the existing design."
                     )
@@ -337,6 +393,7 @@ fun WhatsNewDialog(versionName: String, versionCode: String, onDismiss: () -> Un
         },
         shape = RoundedCornerShape(DesignSystem.CornerRadiusLarge)
     )
+    }
 }
 
 @Composable
@@ -345,16 +402,16 @@ private fun WhatsNewSection(title: String, items: List<Pair<String, String>>) {
         Text(
             text = title,
             style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.Black,
-            color = MaterialTheme.colorScheme.primary
+            fontWeight = FontWeight.SemiBold,
+            color = referencePalette.accent
         )
         items.forEach { (header, description) ->
             Column {
-                Text(text = "• $header", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Bold)
+                Text(text = "• $header", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
                 Text(
                     text = description,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = referencePalette.secondary,
                     modifier = Modifier.padding(start = 12.dp)
                 )
             }

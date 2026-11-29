@@ -8,6 +8,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.creatorlog.app.data.local.AppDatabase
+import androidx.room.withTransaction
 import com.creatorlog.app.data.model.IdeaVaultEntry
 import com.creatorlog.app.data.model.Reminder
 import com.creatorlog.app.data.model.RepeatType
@@ -16,6 +17,9 @@ import com.creatorlog.app.data.model.Promotion
 import com.creatorlog.app.data.model.PaymentStatus
 import com.creatorlog.app.data.repository.TrackerRepository
 import com.creatorlog.app.util.NotificationHelper
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.*
@@ -64,8 +68,12 @@ data class DuplicateGroup(
     }
 }
 
-class TrackerViewModel(application: Application) : AndroidViewModel(application) {
+class TrackerViewModel(
+    application: Application,
+    private val streamReader: ((Uri) -> String?)? = null
+) : AndroidViewModel(application) {
 
+    private val database = AppDatabase.getDatabase(application)
     private val repository: TrackerRepository
     private val notificationHelper = NotificationHelper(application)
     private val prefs = application.getSharedPreferences("vof_settings", Context.MODE_PRIVATE)
@@ -89,7 +97,6 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
     val promotionViewMode = MutableStateFlow(ViewMode.LIST)
 
     init {
-        val database = AppDatabase.getDatabase(application)
         repository = TrackerRepository(database.songPostDao(), database.ideaVaultDao(), database.reminderDao(), database.promotionDao())
         
         allSongPosts = repository.allSongPosts
@@ -652,7 +659,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
 
         val nextMilestone = milestones.find { it > allActiveDays.size } ?: 100
         val prevMilestone = milestones.lastOrNull { it <= allActiveDays.size } ?: 0
-        val milestoneProgress = if (nextMilestone > 0) {
+        val milestoneProgress = if (nextMilestone > prevMilestone) {
             (allActiveDays.size - prevMilestone).toFloat() / (nextMilestone - prevMilestone)
         } else 1f
 
@@ -816,110 +823,236 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         }.timeInMillis
     }
 
-    // --- JSON Backup & Export ---
-    suspend fun exportBackupJson(): String = withContext(Dispatchers.Default) {
-        try {
-            val root = JSONObject()
-            val songsArray = JSONArray()
-            allSongPosts.value?.forEach { song ->
-                songsArray.put(JSONObject().apply {
-                    put("id", song.id)
-                    put("entryNumber", song.entryNumber)
-                    put("title", song.title)
-                    put("movieName", song.movieName)
-                    put("singers", song.singers)
-                    put("notes", song.notes)
-                    put("musicDirector", song.musicDirector)
-                    put("language", song.language)
-                    put("postDate", song.postDate ?: JSONObject.NULL)
-                    put("contentLink", song.contentLink ?: JSONObject.NULL)
-                    put("isPostedConfirmed", song.isPostedConfirmed)
-                })
-            }
-            root.put("songs", songsArray)
-
-            val ideasArray = JSONArray()
-            allIdeas.value?.forEach { idea ->
-                ideasArray.put(JSONObject().apply {
-                    put("id", idea.id)
-                    put("title", idea.title)
-                    put("content", idea.content)
-                    put("category", idea.category)
-                    put("color", idea.color)
-                    put("isPosted", idea.isPosted)
-                    put("createdAt", idea.createdAt)
-                    put("updatedAt", idea.updatedAt)
-                    put("isPinned", idea.isPinned)
-                })
-            }
-            root.put("ideas", ideasArray)
-
-            val remindersArray = JSONArray()
-            allReminders.value?.forEach { reminder ->
-                remindersArray.put(JSONObject().apply {
-                    put("id", reminder.id)
-                    put("title", reminder.title)
-                    put("note", reminder.note)
-                    put("reminderDate", reminder.reminderDate)
-                    put("reminderTime", reminder.reminderTime ?: JSONObject.NULL)
-                    put("notificationsEnabled", reminder.notificationsEnabled)
-                    put("colorLabel", reminder.colorLabel ?: JSONObject.NULL)
-                    put("createdAt", reminder.createdAt)
-                    put("updatedAt", reminder.updatedAt)
-                })
-            }
-            root.put("reminders", remindersArray)
-
-            val promotionsArray = JSONArray()
-            allPromotions.value?.forEach { promo ->
-                promotionsArray.put(JSONObject().apply {
-                    put("id", promo.id)
-                    put("promotionTitle", promo.promotionTitle)
-                    put("amount", promo.amount)
-                    put("paymentStatus", promo.paymentStatus.name)
-                    put("client", promo.client ?: JSONObject.NULL)
-                    put("contentLink", promo.contentLink ?: JSONObject.NULL)
-                    put("notes", promo.notes ?: JSONObject.NULL)
-                    put("createdAt", promo.createdAt)
-                    put("paymentDate", promo.paymentDate ?: JSONObject.NULL)
-                })
-            }
-            root.put("promotions", promotionsArray)
-
-            root.toString(4)
-        } catch (_: Exception) { "" }
+    private companion object {
+        const val CURRENT_BACKUP_VERSION = 1
     }
 
-    fun importBackupJson(jsonString: String): Boolean {
-        if (jsonString.isBlank()) return false
+    private fun parseRepeatType(raw: String?): RepeatType {
+        if (raw.isNullOrBlank()) return RepeatType.NONE
+        val clean = raw.trim().uppercase()
         return try {
+            RepeatType.valueOf(clean)
+        } catch (_: Exception) {
+            android.util.Log.w("TrackerViewModel", "Unknown or invalid repeatType '$raw', falling back to RepeatType.NONE")
+            RepeatType.NONE
+        }
+    }
+
+    // --- JSON Backup & Export ---
+    suspend fun exportBackupJson(): String = withContext(Dispatchers.Default) {
+        val root = JSONObject()
+        root.put("version", CURRENT_BACKUP_VERSION)
+        root.put("appVersion", com.creatorlog.app.BuildConfig.VERSION_NAME)
+        root.put("schemaVersion", 11)
+        root.put("exportedAt", System.currentTimeMillis())
+
+        val songs = repository.allSongPosts.first()
+        val songsArray = JSONArray()
+        songs.forEach { song ->
+            songsArray.put(JSONObject().apply {
+                put("id", song.id)
+                put("entryNumber", song.entryNumber)
+                put("title", song.title)
+                put("movieName", song.movieName)
+                put("singers", song.singers)
+                put("notes", song.notes)
+                put("musicDirector", song.musicDirector)
+                put("language", song.language)
+                put("postDate", song.postDate ?: JSONObject.NULL)
+                put("contentLink", song.contentLink ?: JSONObject.NULL)
+                put("isPostedConfirmed", song.isPostedConfirmed)
+            })
+        }
+        root.put("songs", songsArray)
+
+        val ideas = repository.allIdeas.first()
+        val ideasArray = JSONArray()
+        ideas.forEach { idea ->
+            ideasArray.put(JSONObject().apply {
+                put("id", idea.id)
+                put("title", idea.title)
+                put("content", idea.content)
+                put("category", idea.category)
+                put("color", idea.color)
+                put("isPosted", idea.isPosted)
+                put("createdAt", idea.createdAt)
+                put("updatedAt", idea.updatedAt)
+                put("isPinned", idea.isPinned)
+            })
+        }
+        root.put("ideas", ideasArray)
+
+        val reminders = repository.allReminders.first()
+        val remindersArray = JSONArray()
+        reminders.forEach { reminder ->
+            remindersArray.put(JSONObject().apply {
+                put("id", reminder.id)
+                put("title", reminder.title)
+                put("note", reminder.note)
+                put("reminderDate", reminder.reminderDate)
+                put("reminderTime", reminder.reminderTime ?: JSONObject.NULL)
+                put("repeatType", reminder.repeatType.name)
+                put("notificationsEnabled", reminder.notificationsEnabled)
+                put("colorLabel", reminder.colorLabel ?: JSONObject.NULL)
+                put("createdAt", reminder.createdAt)
+                put("updatedAt", reminder.updatedAt)
+            })
+        }
+        root.put("reminders", remindersArray)
+
+        val promotions = repository.allPromotions.first()
+        val promotionsArray = JSONArray()
+        promotions.forEach { promo ->
+            promotionsArray.put(JSONObject().apply {
+                put("id", promo.id)
+                put("promotionTitle", promo.promotionTitle)
+                put("amount", promo.amount)
+                put("paymentStatus", promo.paymentStatus.name)
+                put("client", promo.client ?: JSONObject.NULL)
+                put("contentLink", promo.contentLink ?: JSONObject.NULL)
+                put("notes", promo.notes ?: JSONObject.NULL)
+                put("createdAt", promo.createdAt)
+                put("paymentDate", promo.paymentDate ?: JSONObject.NULL)
+            })
+        }
+        root.put("promotions", promotionsArray)
+
+        root.toString(4)
+    }
+
+    suspend fun importBackupJson(jsonString: String): Boolean = withContext(Dispatchers.IO) {
+        if (jsonString.isBlank()) return@withContext false
+        try {
             val root = JSONObject(jsonString)
+            if (root.has("version")) {
+                if (root.isNull("version")) {
+                    android.util.Log.w("TrackerViewModel", "Invalid backup version: explicit null")
+                    return@withContext false
+                }
+                val rawVersion = root.opt("version")
+                if (rawVersion !is Int) {
+                    android.util.Log.w("TrackerViewModel", "Invalid backup version data type: ${rawVersion?.javaClass?.simpleName}")
+                    return@withContext false
+                }
+                if (rawVersion < 1) {
+                    android.util.Log.w("TrackerViewModel", "Invalid non-positive backup version: $rawVersion")
+                    return@withContext false
+                }
+                if (rawVersion > CURRENT_BACKUP_VERSION) {
+                    android.util.Log.w("TrackerViewModel", "Unsupported future backup version: $rawVersion")
+                    return@withContext false
+                }
+            }
+
+            // Upfront Parsing & Validation into Memory Lists
+            val songsToImport = mutableListOf<JSONObject>()
             if (root.has("songs")) {
                 val songsArray = root.getJSONArray("songs")
-                val songsToImport = mutableListOf<JSONObject>()
                 for (i in 0 until songsArray.length()) {
-                    songsToImport.add(songsArray.getJSONObject(i))
+                    val sObj = songsArray.getJSONObject(i)
+                    if (sObj.has("title") && sObj.has("movieName")) {
+                        songsToImport.add(sObj)
+                    } else {
+                        android.util.Log.w("TrackerViewModel", "Skipping malformed JSON song entry: $sObj")
+                    }
                 }
                 songsToImport.sortBy { it.optLong("postDate", 0L) }
+            }
 
-                viewModelScope.launch {
+            val ideasToImport = mutableListOf<IdeaVaultEntry>()
+            if (root.has("ideas")) {
+                val ideasArray = root.getJSONArray("ideas")
+                for (i in 0 until ideasArray.length()) {
+                    val iObj = ideasArray.getJSONObject(i)
+                    if (iObj.has("title") && iObj.has("content")) {
+                        ideasToImport.add(
+                            IdeaVaultEntry(
+                                title = iObj.getString("title"),
+                                content = iObj.getString("content"),
+                                category = iObj.optString("category", ""),
+                                color = if (iObj.isNull("color")) null else iObj.getLong("color"),
+                                isPosted = iObj.optBoolean("isPosted", false),
+                                createdAt = iObj.optLong("createdAt", System.currentTimeMillis()),
+                                updatedAt = iObj.optLong("updatedAt", System.currentTimeMillis()),
+                                isPinned = iObj.optBoolean("isPinned", false)
+                            )
+                        )
+                    } else {
+                        android.util.Log.w("TrackerViewModel", "Skipping malformed JSON idea entry: $iObj")
+                    }
+                }
+            }
+
+            val remindersToImport = mutableListOf<Reminder>()
+            if (root.has("reminders")) {
+                val remindersArray = root.getJSONArray("reminders")
+                for (i in 0 until remindersArray.length()) {
+                    val rObj = remindersArray.getJSONObject(i)
+                    if (rObj.has("title") && rObj.has("reminderDate")) {
+                        val repeatStr = if (rObj.has("repeatType") && !rObj.isNull("repeatType")) rObj.optString("repeatType") else null
+                        val repeatType = parseRepeatType(repeatStr)
+
+                        remindersToImport.add(
+                            Reminder(
+                                title = rObj.getString("title"),
+                                note = rObj.optString("note", ""),
+                                reminderDate = normalizeDateToDayStart(rObj.getLong("reminderDate")),
+                                reminderTime = if (rObj.isNull("reminderTime")) null else rObj.getLong("reminderTime"),
+                                repeatType = repeatType,
+                                notificationsEnabled = rObj.optBoolean("notificationsEnabled", false),
+                                colorLabel = if (rObj.isNull("colorLabel")) null else rObj.getString("colorLabel"),
+                                createdAt = rObj.optLong("createdAt", System.currentTimeMillis()),
+                                updatedAt = rObj.optLong("updatedAt", System.currentTimeMillis())
+                            )
+                        )
+                    } else {
+                        android.util.Log.w("TrackerViewModel", "Skipping malformed JSON reminder entry: $rObj")
+                    }
+                }
+            }
+
+            val promotionsToImport = mutableListOf<Promotion>()
+            if (root.has("promotions")) {
+                val promoArray = root.getJSONArray("promotions")
+                for (i in 0 until promoArray.length()) {
+                    val pObj = promoArray.getJSONObject(i)
+                    if (pObj.has("promotionTitle") && pObj.has("amount")) {
+                        val amount = pObj.getDouble("amount")
+                        if (amount >= 0.0) {
+                            promotionsToImport.add(
+                                Promotion(
+                                    promotionTitle = pObj.getString("promotionTitle"),
+                                    amount = amount,
+                                    paymentStatus = try { PaymentStatus.valueOf(pObj.optString("paymentStatus", "PENDING")) } catch (_: Exception) { PaymentStatus.PENDING },
+                                    client = if (pObj.isNull("client")) null else pObj.getString("client"),
+                                    contentLink = if (pObj.isNull("contentLink")) null else pObj.getString("contentLink"),
+                                    notes = if (pObj.isNull("notes")) null else pObj.getString("notes"),
+                                    createdAt = pObj.optLong("createdAt", System.currentTimeMillis()),
+                                    paymentDate = if (pObj.isNull("paymentDate")) null else normalizeDateToDayStart(pObj.getLong("paymentDate"))
+                                )
+                            )
+                        }
+                    }
+                }
+            }
+
+            // ATOMIC ROOM TRANSACTION
+            val scheduledReminders = mutableListOf<Reminder>()
+            database.withTransaction {
+                if (songsToImport.isNotEmpty()) {
                     var currentMax = repository.getMaxEntryNumber()
                     songsToImport.forEach { sObj ->
-                        try {
-                            if (!sObj.has("title") || !sObj.has("movieName")) {
-                                android.util.Log.w("TrackerViewModel", "Skipping malformed JSON entry: $sObj")
-                                return@forEach
+                        val title = sObj.getString("title")
+                        val movie = sObj.getString("movieName")
+                        val singers = sObj.optString("singers", "")
+                        if (repository.checkDuplicate(title, movie, singers) == null) {
+                            val importedNum = sObj.optLong("entryNumber", 0L)
+                            val finalNum = if (importedNum > 0) importedNum else {
+                                currentMax++
+                                currentMax
                             }
-                            val title = sObj.getString("title")
-                            val movie = sObj.getString("movieName")
-                            val singers = sObj.optString("singers", "")
-                            if (repository.checkDuplicate(title, movie, singers) == null) {
-                                val importedNum = sObj.optLong("entryNumber", 0L)
-                                val finalNum = if (importedNum > 0) importedNum else {
-                                    currentMax++
-                                    currentMax
-                                }
-                                repository.insertSongPost(SongPost(
+                            repository.insertSongPost(
+                                SongPost(
                                     entryNumber = finalNum,
                                     title = title,
                                     movieName = movie,
@@ -930,90 +1063,74 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
                                     postDate = if (sObj.isNull("postDate")) null else normalizeDateToDayStart(sObj.getLong("postDate")),
                                     contentLink = if (sObj.isNull("contentLink")) null else sObj.getString("contentLink"),
                                     isPostedConfirmed = false
-                                ))
-                                if (finalNum > currentMax) currentMax = finalNum
+                                )
+                            )
+                            if (finalNum > currentMax) currentMax = finalNum
+                        }
+                    }
+                }
+
+                if (ideasToImport.isNotEmpty()) {
+                    val existingIdeas = repository.allIdeas.first()
+                    ideasToImport.forEach { idea ->
+                        val exists = existingIdeas.any {
+                            it.title == idea.title &&
+                            it.content == idea.content &&
+                            it.createdAt == idea.createdAt
+                        }
+                        if (!exists) {
+                            repository.insertIdea(idea)
+                        }
+                    }
+                }
+
+                if (remindersToImport.isNotEmpty()) {
+                    val existingReminders = repository.allReminders.first()
+                    remindersToImport.forEach { reminder ->
+                        val exists = existingReminders.any {
+                            it.title == reminder.title &&
+                            it.reminderDate == reminder.reminderDate &&
+                            it.reminderTime == reminder.reminderTime &&
+                            it.repeatType == reminder.repeatType &&
+                            it.createdAt == reminder.createdAt
+                        }
+                        if (!exists) {
+                            val id = repository.insertReminder(reminder)
+                            if (reminder.notificationsEnabled) {
+                                scheduledReminders.add(reminder.copy(id = id.toInt()))
                             }
-                        } catch (e: Exception) {
-                            android.util.Log.e("TrackerViewModel", "Error importing JSON song entry", e)
+                        }
+                    }
+                }
+
+                if (promotionsToImport.isNotEmpty()) {
+                    val existingPromotions = repository.allPromotions.first()
+                    promotionsToImport.forEach { promo ->
+                        val exists = existingPromotions.any {
+                            it.promotionTitle == promo.promotionTitle &&
+                            it.amount == promo.amount &&
+                            it.paymentStatus == promo.paymentStatus &&
+                            it.createdAt == promo.createdAt
+                        }
+                        if (!exists) {
+                            repository.insertPromotion(promo)
                         }
                     }
                 }
             }
-            if (root.has("ideas")) {
-                val ideasArray = root.getJSONArray("ideas")
-                for (i in 0 until ideasArray.length()) {
-                    val iObj = ideasArray.getJSONObject(i)
-                    viewModelScope.launch {
-                        try {
-                            if (!iObj.has("title") || !iObj.has("content")) {
-                                android.util.Log.w("TrackerViewModel", "Skipping malformed JSON idea entry: $iObj")
-                                return@launch
-                            }
-                            repository.insertIdea(IdeaVaultEntry(
-                                title = iObj.getString("title"),
-                                content = iObj.getString("content"),
-                                category = iObj.optString("category", ""),
-                                color = if (iObj.isNull("color")) null else iObj.getLong("color"),
-                                isPosted = iObj.optBoolean("isPosted", false),
-                                createdAt = iObj.optLong("createdAt", System.currentTimeMillis()),
-                                updatedAt = iObj.optLong("updatedAt", System.currentTimeMillis()),
-                                isPinned = iObj.optBoolean("isPinned", false)
-                            ))
-                        } catch (e: Exception) {
-                            android.util.Log.e("TrackerViewModel", "Error importing JSON idea entry", e)
-                        }
-                    }
-                }
-            }
-            if (root.has("reminders")) {
-                val remindersArray = root.getJSONArray("reminders")
-                for (i in 0 until remindersArray.length()) {
-                    val rObj = remindersArray.getJSONObject(i)
-                    viewModelScope.launch {
-                        try {
-                            if (!rObj.has("title") || !rObj.has("reminderDate")) {
-                                android.util.Log.w("TrackerViewModel", "Skipping malformed JSON reminder entry: $rObj")
-                                return@launch
-                            }
-                            repository.insertReminder(Reminder(
-                                title = rObj.getString("title"),
-                                note = rObj.optString("note", ""),
-                                reminderDate = normalizeDateToDayStart(rObj.getLong("reminderDate")),
-                                reminderTime = if (rObj.isNull("reminderTime")) null else rObj.getLong("reminderTime"),
-                                notificationsEnabled = rObj.optBoolean("notificationsEnabled", false),
-                                colorLabel = if (rObj.isNull("colorLabel")) null else rObj.getString("colorLabel"),
-                                createdAt = rObj.optLong("createdAt", System.currentTimeMillis()),
-                                updatedAt = rObj.optLong("updatedAt", System.currentTimeMillis())
-                            ))
-                        } catch (e: Exception) {
-                            android.util.Log.e("TrackerViewModel", "Error importing JSON reminder entry", e)
-                        }
-                    }
-                }
-            }
-            if (root.has("promotions")) {
-                val promoArray = root.getJSONArray("promotions")
-                for (i in 0 until promoArray.length()) {
-                    val pObj = promoArray.getJSONObject(i)
-                    viewModelScope.launch {
-                        try {
-                            if (!pObj.has("promotionTitle") || !pObj.has("amount")) return@launch
-                            repository.insertPromotion(Promotion(
-                                promotionTitle = pObj.getString("promotionTitle"),
-                                amount = pObj.getDouble("amount"),
-                                paymentStatus = PaymentStatus.valueOf(pObj.optString("paymentStatus", "PENDING")),
-                                client = if (pObj.isNull("client")) null else pObj.getString("client"),
-                                contentLink = if (pObj.isNull("contentLink")) null else pObj.getString("contentLink"),
-                                notes = if (pObj.isNull("notes")) null else pObj.getString("notes"),
-                                createdAt = pObj.optLong("createdAt", System.currentTimeMillis()),
-                                paymentDate = if (pObj.isNull("paymentDate")) null else normalizeDateToDayStart(pObj.getLong("paymentDate"))
-                            ))
-                        } catch (_: Exception) {}
-                    }
+
+            scheduledReminders.forEach { reminder ->
+                try {
+                    notificationHelper.scheduleReminder(reminder)
+                } catch (e: Exception) {
+                    android.util.Log.w("TrackerViewModel", "Failed to schedule reminder id=${reminder.id} after restore", e)
                 }
             }
             true
-        } catch (_: Exception) { false }
+        } catch (e: Exception) {
+            android.util.Log.e("TrackerViewModel", "Error importing JSON backup", e)
+            false
+        }
     }
 
     // --- CSV Backup & Export ---
@@ -1055,7 +1172,7 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
 
     suspend fun exportBackupCsvReminders(): String = withContext(Dispatchers.Default) {
         val sb = StringBuilder()
-        sb.append("id,title,note,reminderDate,reminderTime,notificationsEnabled,colorLabel,createdAt,updatedAt\n")
+        sb.append("id,title,note,reminderDate,reminderTime,notificationsEnabled,colorLabel,createdAt,updatedAt,repeatType\n")
         allReminders.value?.forEach { reminder ->
             sb.append("${reminder.id},")
               .append("\"${reminder.title.replace("\"", "\"\"")}\",")
@@ -1065,7 +1182,8 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
               .append("${reminder.notificationsEnabled},")
               .append("\"${(reminder.colorLabel ?: "").replace("\"", "\"\"")}\",")
               .append("${reminder.createdAt},")
-              .append("${reminder.updatedAt}\n")
+              .append("${reminder.updatedAt},")
+              .append("${reminder.repeatType.name}\n")
         }
         sb.toString()
     }
@@ -1087,11 +1205,11 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
         sb.toString()
     }
 
-    fun importBackupCsvSongs(csvString: String): Boolean {
-        if (csvString.isBlank()) return false
-        return try {
-            val lines = csvString.lines()
-            if (lines.size < 2) return false
+    suspend fun importBackupCsvSongs(csvString: String): Boolean = withContext(Dispatchers.IO) {
+        if (csvString.isBlank()) return@withContext false
+        try {
+            val lines = splitCsvRecords(csvString)
+            if (lines.size < 2) return@withContext false
             
             val header = lines.first().split(",")
             val entryNumIdx = header.indexOf("entryNumber")
@@ -1112,15 +1230,13 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
                 if (parts.size >= 3) rowsToImport.add(parts)
             }
             
-            viewModelScope.launch {
+            database.withTransaction {
                 var currentMax = repository.getMaxEntryNumber()
                 rowsToImport.forEach { parts ->
-                    try {
-                        val title = if (titleIdx != -1 && parts.size > titleIdx) parts[titleIdx] else ""
-                        val movieName = if (movieIdx != -1 && parts.size > movieIdx) parts[movieIdx] else ""
-                        
-                        if (title.isBlank() || movieName.isBlank()) return@forEach
-
+                    val title = if (titleIdx != -1 && parts.size > titleIdx) parts[titleIdx] else ""
+                    val movieName = if (movieIdx != -1 && parts.size > movieIdx) parts[movieIdx] else ""
+                    
+                    if (title.isNotBlank() && movieName.isNotBlank()) {
                         val singers = if (singersIdx != -1 && parts.size > singersIdx) parts[singersIdx] else ""
                         
                         if (repository.checkDuplicate(title, movieName, singers) == null) {
@@ -1147,20 +1263,21 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
                             ))
                             if (finalNum > currentMax) currentMax = finalNum
                         }
-                    } catch (e: Exception) {
-                        android.util.Log.e("TrackerViewModel", "Error importing CSV song row", e)
                     }
                 }
             }
             true
-        } catch (_: Exception) { false }
+        } catch (e: Exception) {
+            android.util.Log.e("TrackerViewModel", "Error importing CSV songs", e)
+            false
+        }
     }
 
-    fun importBackupCsvIdeas(csvString: String): Boolean {
-        if (csvString.isBlank()) return false
-        return try {
-            val lines = csvString.lines()
-            if (lines.size < 2) return false
+    suspend fun importBackupCsvIdeas(csvString: String): Boolean = withContext(Dispatchers.IO) {
+        if (csvString.isBlank()) return@withContext false
+        try {
+            val lines = splitCsvRecords(csvString)
+            if (lines.size < 2) return@withContext false
             
             val header = lines.first().split(",")
             val titleIdx = header.indexOf("title")
@@ -1172,80 +1289,136 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
             val updatedIdx = header.indexOf("updatedAt")
             val pinnedIdx = header.indexOf("isPinned")
 
+            val ideasToImport = mutableListOf<IdeaVaultEntry>()
             for (i in 1 until lines.size) {
                 val line = lines[i]
                 if (line.isBlank()) continue
                 val parts = parseCsvLine(line)
                 if (parts.size < 3) continue
                 
-                viewModelScope.launch {
-                    try {
-                        repository.insertIdea(IdeaVaultEntry(
-                            title = if (titleIdx != -1) parts[titleIdx] else parts[1],
-                            content = if (contentIdx != -1) parts[contentIdx] else parts[2],
+                val title = if (titleIdx != -1 && parts.size > titleIdx) parts[titleIdx] else parts[1]
+                val content = if (contentIdx != -1 && parts.size > contentIdx) parts[contentIdx] else parts[2]
+                if (title.isNotBlank() && content.isNotBlank()) {
+                    ideasToImport.add(
+                        IdeaVaultEntry(
+                            title = title,
+                            content = content,
                             category = if (catIdx != -1 && parts.size > catIdx && parts[catIdx].isNotBlank()) parts[catIdx] else null,
                             color = if (colorIdx != -1 && parts.size > colorIdx && parts[colorIdx].isNotBlank()) parts[colorIdx].toLongOrNull() else null,
                             isPosted = if (isPostedIdx != -1 && parts.size > isPostedIdx) parts[isPostedIdx].toBoolean() else false,
                             createdAt = if (createdIdx != -1 && parts.size > createdIdx) parts[createdIdx].toLongOrNull() ?: System.currentTimeMillis() else System.currentTimeMillis(),
                             updatedAt = if (updatedIdx != -1 && parts.size > updatedIdx) parts[updatedIdx].toLongOrNull() ?: System.currentTimeMillis() else System.currentTimeMillis(),
                             isPinned = if (pinnedIdx != -1 && parts.size > pinnedIdx) parts[pinnedIdx].toBoolean() else false
-                        ))
-                    } catch (_: Exception) {}
+                        )
+                    )
+                }
+            }
+
+            database.withTransaction {
+                val existingIdeas = repository.allIdeas.first()
+                ideasToImport.forEach { idea ->
+                    val exists = existingIdeas.any {
+                        it.title == idea.title &&
+                        it.content == idea.content &&
+                        it.createdAt == idea.createdAt
+                    }
+                    if (!exists) {
+                        repository.insertIdea(idea)
+                    }
                 }
             }
             true
-        } catch (_: Exception) { false }
+        } catch (e: Exception) {
+            android.util.Log.e("TrackerViewModel", "Error importing CSV ideas", e)
+            false
+        }
     }
 
-    fun importBackupCsvReminders(csvString: String): Boolean {
-        if (csvString.isBlank()) return false
-        return try {
-            val lines = csvString.lines()
-            if (lines.size < 2) return false
+    suspend fun importBackupCsvReminders(csvString: String): Boolean = withContext(Dispatchers.IO) {
+        if (csvString.isBlank()) return@withContext false
+        try {
+            val lines = splitCsvRecords(csvString)
+            if (lines.size < 2) return@withContext false
             
             val header = lines.first().split(",")
             val titleIdx = header.indexOf("title")
             val noteIdx = header.indexOf("note")
             val dateIdx = header.indexOf("reminderDate")
             val timeIdx = header.indexOf("reminderTime")
+            val repeatTypeIdx = header.indexOf("repeatType")
             val notifyIdx = header.indexOf("notificationsEnabled")
             val colorIdx = header.indexOf("colorLabel")
             val createdIdx = header.indexOf("createdAt")
             val updatedIdx = header.indexOf("updatedAt")
 
+            val remindersToImport = mutableListOf<Reminder>()
             for (i in 1 until lines.size) {
                 val line = lines[i]
                 if (line.isBlank()) continue
                 val parts = parseCsvLine(line)
                 if (parts.size < 3) continue
                 
-                viewModelScope.launch {
-                    try {
-                        val title = if (titleIdx != -1) parts[titleIdx] else parts[1]
-                        val date = if (dateIdx != -1) parts[dateIdx].toLongOrNull() ?: 0L else parts[3].toLongOrNull() ?: 0L
-                        
-                        repository.insertReminder(Reminder(
+                val title = if (titleIdx != -1 && parts.size > titleIdx) parts[titleIdx] else parts[1]
+                val date = if (dateIdx != -1 && parts.size > dateIdx) parts[dateIdx].toLongOrNull() ?: 0L else parts[3].toLongOrNull() ?: 0L
+                if (title.isNotBlank()) {
+                    val repeatStr = if (repeatTypeIdx != -1 && parts.size > repeatTypeIdx) parts[repeatTypeIdx] else null
+                    val repeatType = parseRepeatType(repeatStr)
+
+                    remindersToImport.add(
+                        Reminder(
                             title = title,
                             note = if (noteIdx != -1 && parts.size > noteIdx) parts[noteIdx] else "",
                             reminderDate = normalizeDateToDayStart(date),
                             reminderTime = if (timeIdx != -1 && parts.size > timeIdx && parts[timeIdx].isNotBlank()) parts[timeIdx].toLongOrNull() else null,
+                            repeatType = repeatType,
                             notificationsEnabled = if (notifyIdx != -1 && parts.size > notifyIdx) parts[notifyIdx].toBoolean() else false,
                             colorLabel = if (colorIdx != -1 && parts.size > colorIdx && parts[colorIdx].isNotBlank()) parts[colorIdx] else null,
                             createdAt = if (createdIdx != -1 && parts.size > createdIdx) parts[createdIdx].toLongOrNull() ?: System.currentTimeMillis() else System.currentTimeMillis(),
                             updatedAt = if (updatedIdx != -1 && parts.size > updatedIdx) parts[updatedIdx].toLongOrNull() ?: System.currentTimeMillis() else System.currentTimeMillis()
-                        ))
-                    } catch (_: Exception) {}
+                        )
+                    )
+                }
+            }
+
+            val scheduledReminders = mutableListOf<Reminder>()
+            database.withTransaction {
+                val existingReminders = repository.allReminders.first()
+                remindersToImport.forEach { reminder ->
+                    val exists = existingReminders.any {
+                        it.title == reminder.title &&
+                        it.reminderDate == reminder.reminderDate &&
+                        it.reminderTime == reminder.reminderTime &&
+                        it.repeatType == reminder.repeatType &&
+                        it.createdAt == reminder.createdAt
+                    }
+                    if (!exists) {
+                        val id = repository.insertReminder(reminder)
+                        if (reminder.notificationsEnabled) {
+                            scheduledReminders.add(reminder.copy(id = id.toInt()))
+                        }
+                    }
+                }
+            }
+
+            scheduledReminders.forEach { reminder ->
+                try {
+                    notificationHelper.scheduleReminder(reminder)
+                } catch (e: Exception) {
+                    android.util.Log.w("TrackerViewModel", "Failed to schedule reminder id=${reminder.id} after restore", e)
                 }
             }
             true
-        } catch (_: Exception) { false }
+        } catch (e: Exception) {
+            android.util.Log.e("TrackerViewModel", "Error importing CSV reminders", e)
+            false
+        }
     }
 
-    fun importBackupCsvPromotions(csvString: String): Boolean {
-        if (csvString.isBlank()) return false
-        return try {
-            val lines = csvString.lines()
-            if (lines.size < 2) return false
+    suspend fun importBackupCsvPromotions(csvString: String): Boolean = withContext(Dispatchers.IO) {
+        if (csvString.isBlank()) return@withContext false
+        try {
+            val lines = splitCsvRecords(csvString)
+            if (lines.size < 2) return@withContext false
             
             val header = lines.first().split(",")
             val titleIdx = header.indexOf("promotionTitle")
@@ -1257,39 +1430,88 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
             val createdIdx = header.indexOf("createdAt")
             val paymentDateIdx = header.indexOf("paymentDate")
 
+            val promotionsToImport = mutableListOf<Promotion>()
             for (i in 1 until lines.size) {
                 val line = lines[i]
                 if (line.isBlank()) continue
                 val parts = parseCsvLine(line)
                 if (parts.size < 3) continue
                 
-                viewModelScope.launch {
-                    try {
-                        val title = if (titleIdx != -1 && parts.size > titleIdx) parts[titleIdx] else parts[1]
-                        val amount = if (amountIdx != -1 && parts.size > amountIdx) parts[amountIdx].toDoubleOrNull() ?: 0.0 else 0.0
-                        if (title.isBlank() || amount <= 0.0) return@launch
+                val title = if (titleIdx != -1 && parts.size > titleIdx) parts[titleIdx] else parts[1]
+                val amount = if (amountIdx != -1 && parts.size > amountIdx) parts[amountIdx].toDoubleOrNull() else null
+                if (title.isNotBlank() && amount != null && amount >= 0.0) {
+                    val paymentDate = if (paymentDateIdx != -1 && parts.size > paymentDateIdx && parts[paymentDateIdx].isNotBlank()) {
+                        parts[paymentDateIdx].toLongOrNull()?.let { normalizeDateToDayStart(it) }
+                    } else null
 
-                        val paymentDate = if (paymentDateIdx != -1 && parts.size > paymentDateIdx && parts[paymentDateIdx].isNotBlank()) {
-                            parts[paymentDateIdx].toLongOrNull()?.let { normalizeDateToDayStart(it) }
-                        } else null
-
-                        repository.insertPromotion(Promotion(
+                    promotionsToImport.add(
+                        Promotion(
                             promotionTitle = title,
                             amount = amount,
                             paymentStatus = if (statusIdx != -1 && parts.size > statusIdx) {
-                                try { PaymentStatus.valueOf(parts[statusIdx]) } catch(_: Exception) { PaymentStatus.PENDING }
+                                try { PaymentStatus.valueOf(parts[statusIdx]) } catch (_: Exception) { PaymentStatus.PENDING }
                             } else PaymentStatus.PENDING,
                             client = if (clientIdx != -1 && parts.size > clientIdx && parts[clientIdx].isNotBlank()) parts[clientIdx] else null,
                             contentLink = if (linkIdx != -1 && parts.size > linkIdx && parts[linkIdx].isNotBlank()) parts[linkIdx] else null,
                             notes = if (notesIdx != -1 && parts.size > notesIdx && parts[notesIdx].isNotBlank()) parts[notesIdx] else null,
                             createdAt = if (createdIdx != -1 && parts.size > createdIdx) parts[createdIdx].toLongOrNull() ?: System.currentTimeMillis() else System.currentTimeMillis(),
                             paymentDate = paymentDate
-                        ))
-                    } catch (_: Exception) {}
+                        )
+                    )
+                }
+            }
+
+            database.withTransaction {
+                val existingPromotions = repository.allPromotions.first()
+                promotionsToImport.forEach { promo ->
+                    val exists = existingPromotions.any {
+                        it.promotionTitle == promo.promotionTitle &&
+                        it.amount == promo.amount &&
+                        it.paymentStatus == promo.paymentStatus &&
+                        it.createdAt == promo.createdAt
+                    }
+                    if (!exists) {
+                        repository.insertPromotion(promo)
+                    }
                 }
             }
             true
-        } catch (_: Exception) { false }
+        } catch (e: Exception) {
+            android.util.Log.e("TrackerViewModel", "Error importing CSV promotions", e)
+            false
+        }
+    }
+
+    private fun splitCsvRecords(csv: String): List<String> {
+        val records = mutableListOf<String>()
+        val current = StringBuilder()
+        var inQuotes = false
+        var i = 0
+        while (i < csv.length) {
+            val c = csv[i]
+            if (c == '\"') {
+                inQuotes = !inQuotes
+                current.append(c)
+            } else if (c == '\n' && !inQuotes) {
+                var rec = current.toString()
+                if (rec.endsWith('\r')) {
+                    rec = rec.substring(0, rec.length - 1)
+                }
+                records.add(rec)
+                current.setLength(0)
+            } else {
+                current.append(c)
+            }
+            i++
+        }
+        if (current.isNotEmpty()) {
+            var rec = current.toString()
+            if (rec.endsWith('\r')) {
+                rec = rec.substring(0, rec.length - 1)
+            }
+            records.add(rec)
+        }
+        return records
     }
 
     private fun parseCsvLine(line: String): List<String> {
@@ -1315,29 +1537,37 @@ class TrackerViewModel(application: Application) : AndroidViewModel(application)
     }
 
     // --- File I/O Helpers for SAF ---
-    fun writeToFile(uri: Uri, content: String, onResult: (Boolean) -> Unit) {
+    fun writeToFile(uri: Uri, content: String, onResult: (Boolean) -> Unit): Job =
         viewModelScope.launch {
             val success = withContext(Dispatchers.IO) {
                 try {
-                    getApplication<Application>().contentResolver.openOutputStream(uri)?.use { outputStream ->
-                        OutputStreamWriter(outputStream).use { writer ->
-                            writer.write(content)
-                        }
+                    ensureActive()
+                    if (content.isEmpty()) return@withContext false
+                    val outputStream = getApplication<Application>().contentResolver.openOutputStream(uri)
+                        ?: return@withContext false
+                    OutputStreamWriter(outputStream, Charsets.UTF_8).use { writer ->
+                        ensureActive()
+                        writer.write(content)
+                        writer.flush()
                     }
+                    ensureActive()
                     true
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: Exception) {
                     false
                 }
             }
+            ensureActive()
             onResult(success)
         }
-    }
+
 
     fun readFromFile(uri: Uri, onResult: (String?) -> Unit) {
         viewModelScope.launch {
             val content = withContext(Dispatchers.IO) {
                 try {
-                    getApplication<Application>().contentResolver.openInputStream(uri)?.use { inputStream ->
+                    streamReader?.invoke(uri) ?: getApplication<Application>().contentResolver.openInputStream(uri)?.use { inputStream ->
                         BufferedReader(InputStreamReader(inputStream)).use { reader ->
                             reader.readText()
                         }

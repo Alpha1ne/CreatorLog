@@ -12,19 +12,26 @@ import kotlinx.coroutines.launch
 
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        val pending = goAsync()
         if (intent.action == Intent.ACTION_BOOT_COMPLETED) {
             val db = AppDatabase.getDatabase(context)
             val reminderDao = db.reminderDao()
             val notificationHelper = NotificationHelper(context)
 
             CoroutineScope(Dispatchers.IO).launch {
-                val allReminders = reminderDao.getAllReminders().first()
-                allReminders.forEach { reminder ->
-                    if (reminder.notificationsEnabled) {
-                        notificationHelper.scheduleReminder(reminder)
+                try {
+                    val allReminders = reminderDao.getAllReminders().first()
+                    allReminders.forEach { reminder ->
+                        if (reminder.notificationsEnabled) {
+                            notificationHelper.scheduleReminder(reminder)
+                        }
                     }
+                } finally {
+                    pending.finish()
                 }
             }
+        } else {
+            pending.finish()
         }
     }
 }

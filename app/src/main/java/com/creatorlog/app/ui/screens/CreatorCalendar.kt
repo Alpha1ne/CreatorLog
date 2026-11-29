@@ -3,6 +3,7 @@ package com.creatorlog.app.ui.screens
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -16,8 +17,10 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.*
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -30,13 +33,15 @@ import com.creatorlog.app.ui.theme.*
 import java.text.SimpleDateFormat
 import java.util.*
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CreatorCalendar(
     songs: List<SongPost>,
     reminders: List<Reminder>,
     now: Long,
     onDateSelected: (Long, List<SongPost>, List<Reminder>) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    selectedDate: Long? = null
 ) {
     var calendar by rememberSaveable(saver = CalendarSaver) { mutableStateOf(Calendar.getInstance()) }
     val currentMonth = remember(calendar) {
@@ -46,27 +51,36 @@ fun CreatorCalendar(
     }
 
     val monthYearFormat = remember { SimpleDateFormat("MMMM yyyy", Locale.getDefault()) }
+    val fullDateFormat = remember { SimpleDateFormat("EEEE, d MMMM yyyy", Locale.getDefault()) }
+    val largeText = LocalDensity.current.fontScale > 1.3f
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+
+    val palette = referencePalette
 
     Card(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(DesignSystem.CornerRadiusLarge),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(DesignSystem.BorderThickness, MaterialTheme.colorScheme.outlineVariant),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+        colors = CardDefaults.cardColors(containerColor = palette.surface),
+        border = BorderStroke(DesignSystem.BorderThickness, palette.edge),
+        elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
     ) {
         Column(modifier = Modifier.padding(DesignSystem.SpacingMedium)) {
-            // Header with Gradient
+            // The weighted heading wraps between fixed, accessible month controls.
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(DesignSystem.CornerRadiusMedium))
-                    .background(Brush.linearGradient(listOf(CalendarHeaderStart, CalendarHeaderEnd)))
-                    .padding(horizontal = DesignSystem.SpacingMedium, vertical = DesignSystem.SpacingSmall),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth().padding(vertical = DesignSystem.SpacingSmall),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                IconButton(
+                    modifier = Modifier.size(DesignSystem.MinimumTouchTarget).background(palette.background, CircleShape),
+                    onClick = {
+                        val newCal = calendar.clone() as Calendar
+                        newCal.add(Calendar.MONTH, -1)
+                        calendar = newCal
+                }) {
+                    Icon(Icons.Default.ChevronLeft, contentDescription = "Previous Month", tint = palette.ink, modifier = Modifier.size(DesignSystem.IconSizeMedium))
+                }
                 AnimatedContent(
+                    modifier = Modifier.weight(1f).clipToBounds(),
                     targetState = currentMonth,
                     transitionSpec = {
                         if (targetState.after(initialState)) {
@@ -81,26 +95,19 @@ fun CreatorCalendar(
                 ) { targetMonth ->
                     Text(
                         text = monthYearFormat.format(targetMonth.time),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = DesignSystem.SpacingTiny),
+                        textAlign = TextAlign.Center,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
-                        color = Color.White
+                        color = palette.ink
                     )
                 }
-                Row {
-                    IconButton(onClick = {
-                        val newCal = calendar.clone() as Calendar
-                        newCal.add(Calendar.MONTH, -1)
-                        calendar = newCal
-                    }) {
-                        Icon(Icons.Default.ChevronLeft, contentDescription = "Previous Month", tint = Color.White, modifier = Modifier.size(DesignSystem.IconSizeMedium))
-                    }
-                    IconButton(onClick = {
-                        val newCal = calendar.clone() as Calendar
-                        newCal.add(Calendar.MONTH, 1)
-                        calendar = newCal
-                    }) {
-                        Icon(Icons.Default.ChevronRight, contentDescription = "Next Month", tint = Color.White, modifier = Modifier.size(DesignSystem.IconSizeMedium))
-                    }
+                IconButton(modifier = Modifier.size(DesignSystem.MinimumTouchTarget).background(palette.background, CircleShape), onClick = {
+                    val newCal = calendar.clone() as Calendar
+                    newCal.add(Calendar.MONTH, 1)
+                    calendar = newCal
+                }) {
+                    Icon(Icons.Default.ChevronRight, contentDescription = "Next Month", tint = palette.ink, modifier = Modifier.size(DesignSystem.IconSizeMedium))
                 }
             }
 
@@ -111,12 +118,12 @@ fun CreatorCalendar(
                 val weekdays = listOf("Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat")
                 weekdays.forEach { day ->
                     Text(
-                        text = day,
-                        modifier = Modifier.weight(1f),
+                        text = if (largeText) day.take(1) else day,
+                        modifier = Modifier.weight(1f).semantics { contentDescription = day },
                         textAlign = TextAlign.Center,
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+                        color = palette.secondary
                     )
                 }
             }
@@ -179,7 +186,9 @@ fun CreatorCalendar(
 
                                     DayCell(
                                         day = dayOfMonth,
+                                        dateLabel = fullDateFormat.format(Date(dateTimestamp)),
                                         isToday = isToday,
+                                        isSelected = selectedDate == dateTimestamp,
                                         hasPosted = songsOnDay.any { it.postDate != null && it.postDate!! <= normalizedNow },
                                         hasScheduled = songsOnDay.any { it.postDate != null && it.postDate!! > normalizedNow },
                                         hasReminders = remindersOnDay.isNotEmpty(),
@@ -206,23 +215,46 @@ fun DayCell(
     hasScheduled: Boolean,
     hasReminders: Boolean,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    dateLabel: String = day.toString(),
+    isSelected: Boolean = false
 ) {
+    val palette = referencePalette
+    val cellShape = RoundedCornerShape(DesignSystem.CornerRadiusMedium)
+    val description = buildList {
+        add(dateLabel)
+        if (isToday) add("Today")
+        if (hasPosted) add("Posted content")
+        if (hasScheduled) add("Scheduled content")
+        if (hasReminders) add("Reminders")
+        if (!hasPosted && !hasScheduled && !hasReminders) add("No events")
+    }.joinToString(", ")
     Column(
         modifier = modifier
-            .aspectRatio(1f)
-            .padding(2.dp)
-            .clip(RoundedCornerShape(DesignSystem.CornerRadiusSmall))
-            .background(if (isToday) MaterialTheme.colorScheme.primary.copy(alpha = 0.1f) else Color.Transparent)
-            .clickable { onClick() },
+            .padding(vertical = 2.dp)
+            .clip(cellShape)
+            .background(when {
+                isSelected -> palette.accent
+                isToday -> palette.soft
+                else -> Color.Transparent
+            })
+            .then(if (isToday) Modifier.border(1.dp, if (isSelected) palette.ink else palette.accent, cellShape) else Modifier)
+            .clickable(role = Role.Button) { onClick() }
+            .semantics(mergeDescendants = true) {
+                contentDescription = description
+                selected = isSelected
+            }
+            .heightIn(min = DesignSystem.MinimumTouchTarget)
+            .padding(vertical = DesignSystem.SpacingSmall),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
         Text(
             text = day.toString(),
+            modifier = Modifier.clearAndSetSemantics {},
             style = MaterialTheme.typography.bodyMedium,
-            fontWeight = if (isToday) FontWeight.Bold else FontWeight.Normal,
-            color = if (isToday) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+            fontWeight = if (isToday || isSelected) FontWeight.Bold else FontWeight.Normal,
+            color = if (isSelected) palette.background else palette.ink
         )
         
         Spacer(modifier = Modifier.height(DesignSystem.SpacingTiny))

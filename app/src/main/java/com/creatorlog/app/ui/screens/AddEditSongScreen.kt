@@ -15,6 +15,8 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -22,10 +24,11 @@ import com.creatorlog.app.data.model.SongPost
 import com.creatorlog.app.ui.SongStatus
 import com.creatorlog.app.ui.TrackerViewModel
 import com.creatorlog.app.ui.theme.DesignSystem
+import com.creatorlog.app.ui.theme.referencePalette
 import kotlinx.coroutines.launch
 import java.util.*
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun AddEditSongScreen(
     viewModel: TrackerViewModel,
@@ -45,7 +48,9 @@ fun AddEditSongScreen(
     var showDiscardDialog by remember { mutableStateOf(false) }
     var showDatePicker by remember { mutableStateOf(false) }
 
-    val datePickerState = rememberDatePickerState(initialSelectedDateMillis = postDate ?: System.currentTimeMillis())
+    val datePickerState = rememberDatePickerState(
+        initialSelectedDateMillis = localDayStartToPickerUtc(postDate ?: System.currentTimeMillis())
+    )
 
     val duplicateMatches by viewModel.duplicateMatches.collectAsState()
     val now by viewModel.currentTime.collectAsState()
@@ -75,11 +80,22 @@ fun AddEditSongScreen(
         if (hasChanges) showDiscardDialog = true else onBack()
     }
 
+    val palette = referencePalette
+    MaterialTheme(colorScheme = MaterialTheme.colorScheme.copy(
+        primary = palette.accent, onPrimary = palette.background,
+        primaryContainer = palette.soft, onPrimaryContainer = palette.ink,
+        background = palette.background, onBackground = palette.ink,
+        surface = palette.surface, onSurface = palette.ink,
+        surfaceVariant = palette.soft, onSurfaceVariant = palette.secondary,
+        outline = palette.secondary, outlineVariant = palette.soft
+    )) {
     Scaffold(
+        containerColor = palette.background,
         contentWindowInsets = WindowInsets.safeDrawing,
         topBar = {
             TopAppBar(
-                title = { Text(if (editingSong == null) "Add Content" else "Edit Content", style = MaterialTheme.typography.titleLarge) },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = palette.background),
+                title = { Text(if (editingSong == null) "Add Content" else "Edit Content", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold) },
                 navigationIcon = {
                     IconButton(onClick = { if (hasChanges) showDiscardDialog = true else onBack() }) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", modifier = Modifier.size(DesignSystem.IconSizeMedium))
@@ -103,15 +119,16 @@ fun AddEditSongScreen(
         },
         bottomBar = {
             val isLinkValid = contentLink.isBlank() || android.util.Patterns.WEB_URL.matcher(contentLink).matches()
-            Surface(shadowElevation = 8.dp, tonalElevation = 2.dp) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(DesignSystem.SpacingMedium),
-                    horizontalArrangement = Arrangement.spacedBy(DesignSystem.SpacingNormal)
+            Surface(modifier = Modifier.imePadding(), shadowElevation = 4.dp, tonalElevation = 0.dp, color = palette.surface) {
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(DesignSystem.SpacingMedium),
+                    horizontalArrangement = Arrangement.spacedBy(DesignSystem.SpacingNormal),
+                    verticalArrangement = Arrangement.spacedBy(DesignSystem.SpacingSmall)
                 ) {
                     OutlinedButton(
                         onClick = onBack, 
-                        modifier = Modifier.weight(1f), 
-                        shape = RoundedCornerShape(DesignSystem.CornerRadiusSmall)
+                        modifier = Modifier.weight(1f).widthIn(min = 140.dp * LocalDensity.current.fontScale).heightIn(min = DesignSystem.MinimumTouchTarget),
+                        shape = RoundedCornerShape(16.dp)
                     ) {
                         Text("Cancel", style = MaterialTheme.typography.labelLarge)
                     }
@@ -124,8 +141,8 @@ fun AddEditSongScreen(
                             }
                         },
                         enabled = title.isNotBlank() && isLinkValid,
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(DesignSystem.CornerRadiusSmall)
+                        modifier = Modifier.weight(1f).widthIn(min = 140.dp * LocalDensity.current.fontScale).heightIn(min = DesignSystem.MinimumTouchTarget),
+                        shape = RoundedCornerShape(16.dp)
                     ) {
                         Text("Save Content", style = MaterialTheme.typography.labelLarge)
                     }
@@ -134,7 +151,7 @@ fun AddEditSongScreen(
         }
     ) { padding ->
         Column(
-            modifier = Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(DesignSystem.ScreenPadding),
+            modifier = Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(horizontal = maxOf(DesignSystem.ScreenPadding, (LocalConfiguration.current.screenWidthDp.dp - 720.dp) / 2), vertical = DesignSystem.ScreenPadding),
             verticalArrangement = Arrangement.spacedBy(DesignSystem.CardSpacing)
         ) {
             DuplicateWarningSection(duplicateMatches = duplicateMatches)
@@ -165,7 +182,7 @@ fun AddEditSongScreen(
 
             AttachmentsSection()
 
-            Spacer(modifier = Modifier.height(100.dp))
+            Spacer(modifier = Modifier.height(DesignSystem.SpacingLarge))
         }
     }
 
@@ -174,12 +191,13 @@ fun AddEditSongScreen(
             onDismissRequest = { showDatePicker = false },
             confirmButton = {
                 TextButton(onClick = {
-                    datePickerState.selectedDateMillis?.let { postDate = it }
+                    datePickerState.selectedDateMillis?.let { postDate = pickerUtcToLocalDayStart(it) }
                     showDatePicker = false
                 }) { Text("OK") }
             },
             dismissButton = { TextButton(onClick = { showDatePicker = false }) { Text("Cancel") } }
         ) { DatePicker(state = datePickerState) }
+    }
     }
 }
 

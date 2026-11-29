@@ -35,18 +35,22 @@ fun DayDetailBottomSheet(
     onAddReminder: () -> Unit,
     onEditReminder: (Reminder) -> Unit,
     onDeleteReminder: (Reminder) -> Unit,
-    onOpenSong: (SongPost) -> Unit
+    onOpenSong: (SongPost) -> Unit,
+    referenceStyle: Boolean = false
 ) {
     val dateStr = remember(selectedDate) {
         SimpleDateFormat("dd MMMM yyyy", Locale.getDefault()).format(Date(selectedDate))
     }
 
+    val palette = referencePalette
+
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        shape = RoundedCornerShape(topStart = DesignSystem.CornerRadiusLarge, topEnd = DesignSystem.CornerRadiusLarge),
-        containerColor = MaterialTheme.colorScheme.surface,
-        tonalElevation = 2.dp
+        shape = RoundedCornerShape(topStart = if (referenceStyle) 28.dp else DesignSystem.CornerRadiusLarge, topEnd = if (referenceStyle) 28.dp else DesignSystem.CornerRadiusLarge),
+        containerColor = if (referenceStyle) palette.background else MaterialTheme.colorScheme.surface,
+        contentColor = if (referenceStyle) palette.ink else contentColorFor(MaterialTheme.colorScheme.surface),
+        tonalElevation = DesignSystem.CardElevation
     ) {
         Column(
             modifier = Modifier
@@ -57,12 +61,12 @@ fun DayDetailBottomSheet(
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(DesignSystem.SpacingXLarge)
         ) {
-            HeaderSection(dateStr, onAddReminder)
+            HeaderSection(dateStr, onAddReminder, referenceStyle)
 
             if (songs.isNotEmpty()) {
-                EventSection(title = "Content", icon = Icons.Default.AutoAwesome, color = MaterialTheme.colorScheme.primary) {
+                EventSection(title = "Content", icon = Icons.Default.AutoAwesome, color = if (referenceStyle) palette.accent else MaterialTheme.colorScheme.primary) {
                     songs.forEach { song ->
-                        SongItem(song, onOpenSong)
+                        SongItem(song, onOpenSong, referenceStyle)
                     }
                 }
             }
@@ -72,29 +76,31 @@ fun DayDetailBottomSheet(
                 if (remindersOnDay.isNotEmpty()) {
                     EventSection(title = "Reminders", icon = Icons.Default.NotificationImportant, color = StatusReminder) {
                         remindersOnDay.forEach { reminder ->
-                            ReminderItem(reminder, onEditReminder, onDeleteReminder)
+                            ReminderItem(reminder, onEditReminder, onDeleteReminder, referenceStyle)
                         }
                     }
                 }
             }
 
             if (songs.isEmpty() && reminders.isEmpty()) {
-                EmptyDayState()
+                EmptyDayState(referenceStyle)
             }
         }
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun HeaderSection(dateStr: String, onAddReminder: () -> Unit) {
+fun HeaderSection(dateStr: String, onAddReminder: () -> Unit, referenceStyle: Boolean = false) {
+    val palette = referencePalette
     val haptic = LocalHapticFeedback.current
-    Row(
+    FlowRow(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
+        verticalArrangement = Arrangement.spacedBy(DesignSystem.SpacingNormal)
     ) {
         Column {
-            Text(text = "Daily Hub", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+            Text(text = "Daily Hub", style = MaterialTheme.typography.labelMedium, color = if (referenceStyle) palette.accent else MaterialTheme.colorScheme.primary)
             Text(text = dateStr, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         }
         FilledTonalButton(
@@ -102,7 +108,8 @@ fun HeaderSection(dateStr: String, onAddReminder: () -> Unit) {
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                 onAddReminder() 
             },
-            shape = RoundedCornerShape(DesignSystem.CornerRadiusSmall),
+            shape = if (referenceStyle) CircleShape else RoundedCornerShape(DesignSystem.CornerRadiusSmall),
+            colors = if (referenceStyle) ButtonDefaults.filledTonalButtonColors(containerColor = palette.soft, contentColor = palette.ink) else ButtonDefaults.filledTonalButtonColors(),
             contentPadding = PaddingValues(horizontal = DesignSystem.SpacingMedium, vertical = DesignSystem.SpacingSmall)
         ) {
             Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(DesignSystem.IconSizeSmall))
@@ -126,85 +133,94 @@ fun EventSection(title: String, icon: androidx.compose.ui.graphics.vector.ImageV
 }
 
 @Composable
-fun SongItem(song: SongPost, onOpenSong: (SongPost) -> Unit) {
+fun SongItem(song: SongPost, onOpenSong: (SongPost) -> Unit, referenceStyle: Boolean = false) {
+    val palette = referencePalette
     val haptic = LocalHapticFeedback.current
     Card(
         onClick = { 
             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
             onOpenSong(song) 
         },
-        shape = RoundedCornerShape(DesignSystem.CornerRadiusMedium),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = androidx.compose.foundation.BorderStroke(DesignSystem.BorderThickness, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+        shape = RoundedCornerShape(if (referenceStyle) DesignSystem.CornerRadiusLarge else DesignSystem.CornerRadiusMedium),
+        elevation = if (referenceStyle) CardDefaults.cardElevation(defaultElevation = 2.dp) else CardDefaults.cardElevation(),
+        colors = if (referenceStyle) CardDefaults.cardColors(containerColor = palette.surface, contentColor = palette.ink) else CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = androidx.compose.foundation.BorderStroke(DesignSystem.BorderThickness, if (referenceStyle) palette.edge else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
     ) {
         Row(
             modifier = Modifier.padding(DesignSystem.SpacingMedium),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
-                modifier = Modifier.size(36.dp).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.1f), CircleShape),
+                modifier = Modifier.size(36.dp).background(if (referenceStyle) palette.soft else MaterialTheme.colorScheme.primary.copy(alpha = 0.1f), CircleShape),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = if (referenceStyle) palette.accent else MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
             }
             Spacer(modifier = Modifier.width(DesignSystem.SpacingNormal))
             Column(modifier = Modifier.weight(1f)) {
-                Text(text = song.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(text = song.movieName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(text = song.title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(text = song.movieName, style = MaterialTheme.typography.bodySmall, color = if (referenceStyle) palette.secondary else MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Icon(Icons.Default.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f))
+            Icon(Icons.Default.ChevronRight, contentDescription = null, tint = if (referenceStyle) palette.secondary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f))
         }
     }
 }
 
 @Composable
-fun ReminderItem(reminder: Reminder, onEdit: (Reminder) -> Unit, onDelete: (Reminder) -> Unit) {
+fun ReminderItem(reminder: Reminder, onEdit: (Reminder) -> Unit, onDelete: (Reminder) -> Unit, referenceStyle: Boolean = false) {
+    val palette = referencePalette
     val haptic = LocalHapticFeedback.current
     Card(
-        shape = RoundedCornerShape(DesignSystem.CornerRadiusMedium),
-        colors = CardDefaults.cardColors(containerColor = StatusReminder.copy(alpha = 0.05f)),
-        border = androidx.compose.foundation.BorderStroke(DesignSystem.BorderThickness, StatusReminder.copy(alpha = 0.1f))
+        shape = RoundedCornerShape(if (referenceStyle) DesignSystem.CornerRadiusLarge else DesignSystem.CornerRadiusMedium),
+        elevation = if (referenceStyle) CardDefaults.cardElevation(defaultElevation = 2.dp) else CardDefaults.cardElevation(),
+        colors = if (referenceStyle) CardDefaults.cardColors(containerColor = palette.surface, contentColor = palette.ink) else CardDefaults.cardColors(containerColor = StatusReminder.copy(alpha = 0.05f)),
+        border = androidx.compose.foundation.BorderStroke(DesignSystem.BorderThickness, if (referenceStyle) palette.edge else StatusReminder.copy(alpha = 0.1f))
     ) {
-        Row(
-            modifier = Modifier.padding(DesignSystem.SpacingMedium),
-            verticalAlignment = Alignment.CenterVertically
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(DesignSystem.SpacingMedium),
+            verticalArrangement = Arrangement.spacedBy(DesignSystem.SpacingSmall)
         ) {
-            Box(
-                modifier = Modifier.size(36.dp).background(StatusReminder.copy(alpha = 0.1f), CircleShape),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(Icons.Default.Notifications, contentDescription = null, tint = StatusReminder, modifier = Modifier.size(20.dp))
-            }
-            Spacer(modifier = Modifier.width(DesignSystem.SpacingNormal))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(text = reminder.title, style = MaterialTheme.typography.titleSmall)
-                if (reminder.note.isNotBlank()) {
-                    Text(text = reminder.note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier.size(36.dp).background(StatusReminder.copy(alpha = 0.1f), CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Default.Notifications, contentDescription = null, tint = StatusReminder, modifier = Modifier.size(20.dp))
                 }
-                if (reminder.reminderTime != null) {
-                    val timeStr = SimpleDateFormat("hh:mm a", Locale.getDefault()).format(Date(reminder.reminderDate + reminder.reminderTime))
-                    Text(text = timeStr, style = MaterialTheme.typography.labelSmall, color = StatusReminder, fontWeight = FontWeight.Bold)
+                Spacer(modifier = Modifier.width(DesignSystem.SpacingNormal))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(text = reminder.title, style = MaterialTheme.typography.titleSmall)
+                    if (reminder.note.isNotBlank()) {
+                        Text(text = reminder.note, style = MaterialTheme.typography.bodySmall, color = if (referenceStyle) palette.secondary else MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
+                    if (reminder.reminderTime != null) {
+                        val timeStr = SimpleDateFormat("hh:mm a", Locale.getDefault()).format(Date(reminder.reminderDate + reminder.reminderTime))
+                        Text(text = timeStr, style = MaterialTheme.typography.labelSmall, color = StatusReminder, fontWeight = FontWeight.Bold)
+                    }
                 }
             }
-            Row {
-                IconButton(onClick = { onEdit(reminder) }) { Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(20.dp)) }
-                IconButton(onClick = { 
+            Row(modifier = Modifier.align(Alignment.End)) {
+                IconButton(modifier = Modifier.size(DesignSystem.MinimumTouchTarget), onClick = { onEdit(reminder) }) { Icon(Icons.Default.Edit, contentDescription = "Edit reminder: ${reminder.title}", modifier = Modifier.size(20.dp)) }
+                IconButton(modifier = Modifier.size(DesignSystem.MinimumTouchTarget), onClick = { 
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     onDelete(reminder) 
-                }) { Icon(Icons.Default.Delete, contentDescription = null, modifier = Modifier.size(20.dp), tint = MaterialTheme.colorScheme.error) }
+                }) { Icon(Icons.Default.Delete, contentDescription = "Delete reminder: ${reminder.title}", modifier = Modifier.size(20.dp), tint = MaterialTheme.colorScheme.error) }
             }
         }
     }
 }
 
 @Composable
-fun EmptyDayState() {
+fun EmptyDayState(referenceStyle: Boolean = false) {
+    val palette = referencePalette
     Column(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 32.dp),
+        modifier = Modifier.fillMaxWidth()
+            .background(if (referenceStyle) palette.soft else Color.Transparent, RoundedCornerShape(DesignSystem.CornerRadiusLarge))
+            .padding(vertical = 32.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Icon(Icons.Default.CalendarToday, contentDescription = null, modifier = Modifier.size(48.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f))
-        Text(text = "Nothing scheduled today.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Icon(Icons.Default.CalendarToday, contentDescription = null, modifier = Modifier.size(48.dp), tint = if (referenceStyle) palette.accent else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f))
+        Text(text = "Nothing scheduled today.", style = MaterialTheme.typography.bodyMedium, color = if (referenceStyle) palette.secondary else MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

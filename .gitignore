@@ -21,3 +21,8 @@ debug.keystore
 *.jks
 *.keystore
 *.aab
+/CreatorLog_*
+/C4*
+/evidence_*/
+/step*.png
+/run_check/

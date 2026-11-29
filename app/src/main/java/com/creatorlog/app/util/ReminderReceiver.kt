@@ -12,6 +12,7 @@ import kotlinx.coroutines.launch
 
 class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        val pending = goAsync()
         val id = intent.getIntExtra("reminder_id", 0)
         val title = intent.getStringExtra("reminder_title") ?: "Reminder"
         val note = intent.getStringExtra("reminder_note") ?: ""
@@ -24,9 +25,13 @@ class ReminderReceiver : BroadcastReceiver() {
         val reminderDao = db.reminderDao()
         
         CoroutineScope(Dispatchers.IO).launch {
-            val reminder: Reminder? = reminderDao.getReminderById(id)
-            if (reminder != null && reminder.repeatType != RepeatType.NONE && reminder.notificationsEnabled) {
-                notificationHelper.scheduleReminder(reminder)
+            try {
+                val reminder: Reminder? = reminderDao.getReminderById(id)
+                if (reminder != null && reminder.repeatType != RepeatType.NONE && reminder.notificationsEnabled) {
+                    notificationHelper.scheduleReminder(reminder)
+                }
+            } finally {
+                pending.finish()
             }
         }
     }

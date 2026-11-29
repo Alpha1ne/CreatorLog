@@ -31,6 +31,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
+import com.creatorlog.app.ui.theme.referencePalette
+import com.creatorlog.app.ui.screens.LandscapeBackdrop
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
@@ -155,6 +160,7 @@ sealed class AppDestination {
     object Settings : AppDestination()
     object Promotions : AppDestination()
     object DailyStreak : AppDestination()
+    object CalendarFull : AppDestination()
     data class AddEditSong(val song: com.creatorlog.app.data.model.SongPost? = null) : AppDestination()
     data class AddEditPromotion(val promotion: com.creatorlog.app.data.model.Promotion? = null) : AppDestination()
 }
@@ -245,10 +251,11 @@ fun MainAppContainer(
                 onNavigateToPromotions = { currentDestination = AppDestination.Promotions },
                 onNavigateToAddEditPromotion = { currentDestination = AppDestination.AddEditPromotion(it) },
                 onNavigateToDailyStreak = { currentDestination = AppDestination.DailyStreak },
+                onNavigateToCalendar = { currentDestination = AppDestination.CalendarFull },
                 snackbarHostState = snackbarHostState,
                 themeMode = themeMode,
                 onThemeModeChanged = onThemeModeChanged,
-                isVisible = currentDestination is AppDestination.Main || currentDestination is AppDestination.Promotions || currentDestination is AppDestination.DailyStreak
+                isVisible = currentDestination is AppDestination.Main || currentDestination is AppDestination.Promotions || currentDestination is AppDestination.DailyStreak || currentDestination is AppDestination.CalendarFull
             )
 
             // Promotions Screen (Full retained layer)
@@ -288,6 +295,16 @@ fun MainAppContainer(
                     onBack = { currentDestination = AppDestination.Main }
                 )
             }
+
+            // Calendar Screen (Full retained layer)
+            if (currentDestination is AppDestination.CalendarFull) {
+                com.creatorlog.app.ui.screens.CalendarScreen(
+                    viewModel = viewModel,
+                    onNavigateToAddEdit = { currentDestination = AppDestination.AddEditSong(it) },
+                    onBack = { currentDestination = AppDestination.Main },
+                    snackbarHostState = snackbarHostState
+                )
+            }
         }
     }
 }
@@ -305,6 +322,7 @@ fun MainAppScreen(
     onNavigateToPromotions: () -> Unit,
     onNavigateToAddEditPromotion: (com.creatorlog.app.data.model.Promotion?) -> Unit,
     onNavigateToDailyStreak: () -> Unit,
+    onNavigateToCalendar: () -> Unit,
     snackbarHostState: SnackbarHostState,
     themeMode: Int,
     onThemeModeChanged: (Int) -> Unit,
@@ -346,6 +364,7 @@ fun MainAppScreen(
                     onNavigateToPromotions = onNavigateToPromotions,
                     onNavigateToAddEditPromotion = onNavigateToAddEditPromotion,
                     onNavigateToDailyStreak = onNavigateToDailyStreak,
+                    onNavigateToCalendar = onNavigateToCalendar,
                     onTabSelected = onTabSelected,
                     snackbarHostState = snackbarHostState,
                     onReady = {
@@ -404,13 +423,19 @@ fun MainAppScreen(
                 .fillMaxSize()
                 .alpha(if (showSettings) 0f else 1f),
             topBar = {
+                Box {
+                    if (currentTab == TrackerTab.DASHBOARD) LandscapeBackdrop(Modifier.matchParentSize())
+                    Column {
+                        if (currentTab != TrackerTab.DASHBOARD) {
+                            LandscapeBackdrop(Modifier.fillMaxWidth().height(28.dp))
+                        }
                 CenterAlignedTopAppBar(
                     title = {
                         Text(
                             text = if (currentTab == TrackerTab.SONGS) "Content Library" else "CreatorLog",
                             style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Black,
-                            color = MaterialTheme.colorScheme.onBackground
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (currentTab == TrackerTab.DASHBOARD) Color(0xFFF5F5E9) else referencePalette.ink
                         )
                     },
                     navigationIcon = {
@@ -422,7 +447,7 @@ fun MainAppScreen(
                             Icon(
                                 painter = painterResource(id = R.drawable.ic_instagram),
                                 contentDescription = "Open Instagram",
-                                tint = MaterialTheme.colorScheme.primary,
+                                tint = if (currentTab == TrackerTab.DASHBOARD) Color(0xFFF5F5E9) else referencePalette.accent,
                                 modifier = Modifier.size(28.dp)
                             )
                         }
@@ -432,14 +457,17 @@ fun MainAppScreen(
                             Icon(
                                 imageVector = Icons.Default.Settings,
                                 contentDescription = "Settings",
-                                tint = MaterialTheme.colorScheme.primary
+                                tint = if (currentTab == TrackerTab.DASHBOARD) Color(0xFFF5F5E9) else referencePalette.accent
                             )
                         }
                     },
                     colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.background
+                        containerColor = if (currentTab == TrackerTab.DASHBOARD) Color.Transparent else referencePalette.background
                     )
                 )
+                    if (currentTab == TrackerTab.DASHBOARD) Spacer(Modifier.height(32.dp))
+                    }
+                }
             },
             contentWindowInsets = WindowInsets.safeDrawing
         ) { innerPadding ->
@@ -452,7 +480,7 @@ fun MainAppScreen(
                         start = innerPadding.calculateStartPadding(LayoutDirection.Ltr),
                         end = innerPadding.calculateEndPadding(LayoutDirection.Ltr)
                     ),
-                color = MaterialTheme.colorScheme.background
+                color = if (currentTab == TrackerTab.DASHBOARD) referencePalette.background else referencePalette.background
             ) {
                 Box {
                     // 1. The Active Spot (Measured and Placed)
@@ -521,145 +549,44 @@ fun FloatingNavigationBar(
     val tabs = remember { TrackerTab.entries.toTypedArray() }
     val selectedIndex = tabs.indexOf(currentTab)
     
-    // ONE SOURCE OF TRUTH: Animated index drives Notch, Circle, and active icon
+    // The existing animated index now drives the selected pill.
     val animatedIndex by animateFloatAsState(
         targetValue = selectedIndex.toFloat(),
-        animationSpec = spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow),
+        animationSpec = spring(dampingRatio = 1f, stiffness = Spring.StiffnessMediumLow),
         label = "navIndex"
     )
     
     val barHeight = 64.dp
-    val circleSize = 58.dp
-    
-    Box(
-        modifier = modifier
-            .padding(horizontal = 24.dp)
-            .padding(bottom = 12.dp)
-            .navigationBarsPadding()
-            .fillMaxWidth()
-            .height(barHeight + 36.dp),
-        contentAlignment = Alignment.BottomCenter
+    val forest = Color(0xFF163F36)
+    val largeLabels = LocalDensity.current.fontScale > 1.5f
+    BoxWithConstraints(
+        modifier = modifier.padding(horizontal = 16.dp).padding(bottom = 12.dp)
+            .navigationBarsPadding().fillMaxWidth()
+            .shadow(6.dp, RoundedCornerShape(40.dp))
+            .background(forest, RoundedCornerShape(40.dp))
+            .padding(6.dp)
     ) {
-        val primaryColor = MaterialTheme.colorScheme.primary
-        val surfaceColor = MaterialTheme.colorScheme.surface
-        val onSurfaceColor = MaterialTheme.colorScheme.onSurface
-
-        Layout(
-            content = {
-                // [0] Notched Bar Background
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(barHeight)
-                        .shadow(6.dp, NotchedPillShape(animatedIndex, tabs.size), clip = false)
-                        .background(surfaceColor, NotchedPillShape(animatedIndex, tabs.size))
-                )
-
-                // [1] THE ACTIVE UNIT (Circle + Active Icon traveling together)
-                Box(
-                    modifier = Modifier
-                        .size(circleSize)
-                        .shadow(10.dp, CircleShape, spotColor = primaryColor.copy(alpha = 0.3f))
-                        .background(primaryColor, CircleShape),
-                    contentAlignment = Alignment.Center
+        val slotWidth = maxWidth / tabs.size
+        Box(Modifier.matchParentSize()) {
+            Box(Modifier.offset(x = slotWidth * animatedIndex).width(slotWidth).fillMaxHeight()
+                .background(Color(0xFFC8DECA), RoundedCornerShape(32.dp)))
+        }
+        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+            tabs.forEachIndexed { i, tab ->
+                val active = selectedIndex == i
+                Column(
+                    modifier = Modifier.weight(1f).fillMaxHeight().heightIn(min = barHeight)
+                        .clip(RoundedCornerShape(32.dp))
+                        .semantics { selected = active }
+                        .clickable(role = Role.Tab, onClick = { onTabSelected(tab) })
+                        .testTag(tab.tag).padding(horizontal = 4.dp, vertical = 4.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically)
                 ) {
-                    // Render icons inside the moving circle (blending during transition)
-                    // ALWAYS WHITE for contrast against purple background
-                    tabs.forEachIndexed { i, tab ->
-                        val iconAlpha = (1f - Math.abs(animatedIndex - i) * 2f).coerceIn(0f, 1f)
-                        if (iconAlpha > 0.01f) {
-                            Icon(
-                                painter = painterResource(id = tab.selectedIconRes),
-                                contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier
-                                    .size(28.dp)
-                                    .graphicsLayer { alpha = iconAlpha }
-                            )
-                        }
-                    }
-                }
-
-                // [2, 3, 4] Tab Content Slots (Fixed positions for labels and unselected state)
-                tabs.forEachIndexed { i, tab ->
-                    // Proximity-based effects: Sinking icon fades as the circle arrives
-                    val sinkingIconAlpha = (Math.abs(animatedIndex - i) * 1.5f).coerceIn(0f, 1f)
-                    val labelAlpha = (Math.abs(animatedIndex - i) * 1.5f).coerceIn(0f, 1f)
-
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null,
-                                onClick = { onTabSelected(tab) }
-                            )
-                            .testTag(tab.tag),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center
-                        ) {
-                            // Unselected icon (Sinks/Fades out when tab is active) - THEME AWARE
-                            Icon(
-                                painter = painterResource(id = tab.unselectedIconRes),
-                                contentDescription = tab.title,
-                                tint = onSurfaceColor,
-                                modifier = Modifier
-                                    .size(24.dp)
-                                    .graphicsLayer { alpha = sinkingIconAlpha }
-                            )
-                            
-                            Spacer(modifier = Modifier.height(4.dp))
-                            
-                            // Label - THEME AWARE
-                            Text(
-                                text = tab.title,
-                                color = onSurfaceColor,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.graphicsLayer { alpha = labelAlpha }
-                            )
-                        }
-                    }
-                }
-            }
-        )
-{ measurables, constraints ->
-            val barPlaceable = measurables[0].measure(constraints)
-            val indicatorPlaceable = measurables[1].measure(constraints)
-            
-            val tabCount = tabs.size
-            val tabWidth = constraints.maxWidth / tabCount
-            // UI FIX: Constrain tab slots to exactly the barHeight for correct vertical centering
-            val itemConstraints = constraints.copy(
-                minWidth = tabWidth, 
-                maxWidth = tabWidth,
-                minHeight = barHeight.roundToPx(),
-                maxHeight = barHeight.roundToPx()
-            )
-            val tabPlaceables = measurables.subList(2, measurables.size).map { it.measure(itemConstraints) }
-
-            layout(constraints.maxWidth, constraints.maxHeight) {
-                val barY = (constraints.maxHeight - barHeight.roundToPx())
-                
-                // 1. Place the main bar
-                barPlaceable.place(0, barY)
-
-                // 2. Calculate the animated horizontal center
-                val centerX = (animatedIndex * tabWidth) + (tabWidth / 2f)
-
-                // 3. Place the elevated active circle (containing the icon)
-                // Positioned so its center is elevated by 10dp relative to the bar top
-                val circleCenterYOffset = 10.dp.toPx()
-                val indicatorX = (centerX - (indicatorPlaceable.width / 2f)).toInt()
-                val indicatorY = (barY + circleCenterYOffset - (indicatorPlaceable.height / 2f)).toInt()
-                indicatorPlaceable.placeWithLayer(indicatorX, indicatorY)
-
-                // 4. Place the static tab slots (now correctly centered inside the bar)
-                tabPlaceables.forEachIndexed { index, item ->
-                    item.place(index * tabWidth, barY)
+                    Icon(painterResource(if (active) tab.selectedIconRes else tab.unselectedIconRes),
+                        contentDescription = null, tint = if (active) Color(0xFF163F36) else Color(0xFFF5F5E9), modifier = Modifier.size(24.dp))
+                    Text(tab.title, color = if (active) Color(0xFF163F36) else Color(0xFFF5F5E9),
+                        fontSize = if (largeLabels) 9.sp else 12.sp, letterSpacing = 0.sp, lineHeight = if (largeLabels) 12.sp else 14.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center)
                 }
             }
         }
@@ -738,6 +665,7 @@ val AppDestinationSaver = androidx.compose.runtime.saveable.Saver<MutableState<A
             is AppDestination.Settings -> "settings"
             is AppDestination.Promotions -> "promotions"
             is AppDestination.DailyStreak -> "streak"
+            is AppDestination.CalendarFull -> "calendar_full"
             is AppDestination.AddEditSong -> "add_edit|${dest.song?.id ?: -1}"
             is AppDestination.AddEditPromotion -> "add_edit_promo|${dest.promotion?.id ?: -1}"
         }
@@ -748,6 +676,7 @@ val AppDestinationSaver = androidx.compose.runtime.saveable.Saver<MutableState<A
             else if (savedString == "settings") AppDestination.Settings 
             else if (savedString == "promotions") AppDestination.Promotions
             else if (savedString == "streak") AppDestination.DailyStreak
+            else if (savedString == "calendar_full") AppDestination.CalendarFull
             else if (savedString.startsWith("add_edit_promo")) AppDestination.Main 
             else if (savedString.startsWith("add_edit")) AppDestination.Main 
             else AppDestination.Main

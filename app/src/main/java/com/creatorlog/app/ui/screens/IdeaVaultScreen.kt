@@ -36,6 +36,9 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
@@ -95,7 +98,24 @@ private fun getCategoryIcon(category: String?): androidx.compose.ui.graphics.vec
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PlannerPresentation(enabled: Boolean = true, content: @Composable () -> Unit) {
+    if (!enabled) {
+        content()
+        return
+    }
+    val palette = referencePalette
+    MaterialTheme(colorScheme = MaterialTheme.colorScheme.copy(
+        primary = palette.accent, onPrimary = palette.background,
+        primaryContainer = palette.soft, onPrimaryContainer = palette.ink,
+        background = palette.background, onBackground = palette.ink,
+        surface = palette.surface, onSurface = palette.ink,
+        surfaceVariant = palette.soft, onSurfaceVariant = palette.secondary,
+        outline = palette.secondary, outlineVariant = palette.edge
+    ), content = content)
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun IdeaVaultScreen(
     viewModel: TrackerViewModel, 
@@ -129,7 +149,8 @@ fun IdeaVaultScreen(
     var ideaToEdit by remember { mutableStateOf<IdeaVaultEntry?>(null) }
     var ideaToDelete by remember { mutableStateOf<IdeaVaultEntry?>(null) }
 
-    Box(modifier = modifier.fillMaxSize()) {
+    PlannerPresentation {
+    Box(modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         Column(modifier = Modifier.fillMaxSize().navigationBarsPadding()) {
             // Unified Search Toolbar Row
             Row(
@@ -204,7 +225,7 @@ fun IdeaVaultScreen(
                                     borderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
                                     selectedBorderColor = MaterialTheme.colorScheme.primary
                                 ),
-                                modifier = Modifier.height(36.dp)
+                                modifier = Modifier.heightIn(min = 48.dp)
                             )
                         }
                     }
@@ -215,7 +236,7 @@ fun IdeaVaultScreen(
 
             if (allIdeas == null && isInitialLoading) {
                 LazyVerticalStaggeredGrid(
-                    columns = StaggeredGridCells.Fixed(2),
+                    columns = StaggeredGridCells.Adaptive(152.dp * LocalDensity.current.fontScale),
                     contentPadding = PaddingValues(DesignSystem.ScreenPadding, DesignSystem.SpacingSmall, DesignSystem.ScreenPadding, 120.dp),
                     horizontalArrangement = Arrangement.spacedBy(DesignSystem.CardSpacing),
                     verticalItemSpacing = DesignSystem.CardSpacing
@@ -254,7 +275,7 @@ fun IdeaVaultScreen(
                         }
                     } else {
                         LazyVerticalStaggeredGrid(
-                            columns = StaggeredGridCells.Fixed(2),
+                            columns = StaggeredGridCells.Adaptive(152.dp * LocalDensity.current.fontScale),
                             state = lazyStaggeredGridState,
                             modifier = Modifier.fillMaxSize().testTag("planner_grid"),
                             contentPadding = PaddingValues(DesignSystem.ScreenPadding, DesignSystem.SpacingSmall, DesignSystem.ScreenPadding, 120.dp),
@@ -296,6 +317,7 @@ fun IdeaVaultScreen(
     if (showAddDialog) {
         val scope = rememberCoroutineScope()
         IdeaFormDialog(
+            referenceStyle = true,
             onDismiss = { showAddDialog = false },
             onSave = { title, content, category, color, isPosted ->
                 viewModel.addIdea(title, content, category, color, isPosted)
@@ -308,6 +330,7 @@ fun IdeaVaultScreen(
     if (ideaToEdit != null) {
         val scope = rememberCoroutineScope()
         IdeaFormDialog(
+            referenceStyle = true,
             editingIdea = ideaToEdit,
             onDismiss = { ideaToEdit = null },
             onSave = { title, content, category, color, isPosted ->
@@ -355,9 +378,10 @@ fun IdeaVaultScreen(
             }
         )
     }
+    }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun IdeaCard(
     idea: IdeaVaultEntry,
@@ -370,19 +394,19 @@ fun IdeaCard(
         sdf.format(Date(idea.updatedAt))
     }
 
+    val palette = referencePalette
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .workspacePressAnimation()
             .clickable(onClick = onClick)
             .testTag("idea_card_${idea.id}"),
-        shape = RoundedCornerShape(DesignSystem.CornerRadiusMedium), // 16.dp
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        shape = RoundedCornerShape(24.dp),
+        colors = CardDefaults.cardColors(containerColor = palette.surface),
         border = BorderStroke(
             width = DesignSystem.BorderThickness,
-            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+            color = palette.edge
         ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
         Box(modifier = Modifier.fillMaxWidth()) {
             // Left Accent Strip
@@ -397,16 +421,16 @@ fun IdeaCard(
                     )
             )
 
-            Column(modifier = Modifier.padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 12.dp)) {
+            Column(modifier = Modifier.padding(start = 16.dp, end = 12.dp, top = 16.dp, bottom = 16.dp)) {
                 // Top Row: Category & Status & Pin
-                Row(
+                FlowRow(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    Row(
+                    FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(DesignSystem.SpacingSmall),
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         CategoryBadge(category = idea.category, color = idea.color)
                         StatusBadge(isPosted = idea.isPosted)
@@ -414,12 +438,12 @@ fun IdeaCard(
                     
                     IconButton(
                         onClick = onPinToggle,
-                        modifier = Modifier.size(28.dp)
+                        modifier = Modifier.size(48.dp).semantics { stateDescription = if (idea.isPinned) "Pinned" else "Not pinned" }
                     ) {
                         Icon(
                             imageVector = if (idea.isPinned) Icons.Default.PushPin else Icons.Outlined.PushPin,
                             contentDescription = "Pin",
-                            tint = if (idea.isPinned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
+                            tint = if (idea.isPinned) MaterialTheme.colorScheme.primary else palette.secondary,
                             modifier = Modifier.size(18.dp)
                         )
                     }
@@ -430,12 +454,12 @@ fun IdeaCard(
                 // Middle: Title & Description
                 Text(
                     text = idea.title,
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.ExtraBold,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     textDecoration = if (idea.isPosted) TextDecoration.LineThrough else TextDecoration.None,
-                    color = if (idea.isPosted) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f) else MaterialTheme.colorScheme.onSurface
+                    color = if (idea.isPosted) palette.secondary else palette.ink
                 )
 
                 if (idea.content.isNotBlank()) {
@@ -443,35 +467,35 @@ fun IdeaCard(
                     Text(
                         text = idea.content,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = palette.secondary,
                         maxLines = 3,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.alpha(if (idea.isPosted) 0.6f else 1.0f)
+                        modifier = Modifier
                     )
                 }
 
                 Spacer(modifier = Modifier.height(14.dp))
 
                 // Bottom: Metadata & Actions
-                Row(
+                FlowRow(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Text(
                         text = "Modified $dateText",
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+                        color = palette.secondary
                     )
                     
                     IconButton(
                         onClick = onDelete,
-                        modifier = Modifier.size(32.dp)
+                        modifier = Modifier.size(48.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Default.DeleteOutline,
                             contentDescription = "Delete",
-                            tint = MaterialTheme.colorScheme.error.copy(alpha = 0.6f),
+                            tint = MaterialTheme.colorScheme.error,
                             modifier = Modifier.size(18.dp)
                         )
                     }
@@ -481,7 +505,7 @@ fun IdeaCard(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun IdeaGridCard(
     idea: IdeaVaultEntry,
@@ -494,19 +518,19 @@ fun IdeaGridCard(
         sdf.format(Date(idea.updatedAt))
     }
 
+    val palette = referencePalette
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .workspacePressAnimation()
             .clickable(onClick = onClick)
             .testTag("idea_grid_card_${idea.id}"),
-        shape = RoundedCornerShape(DesignSystem.CornerRadiusMedium),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        shape = RoundedCornerShape(24.dp),
+        colors = CardDefaults.cardColors(containerColor = palette.surface),
         border = BorderStroke(
             width = DesignSystem.BorderThickness,
-            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+            color = palette.edge
         ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
         Box(modifier = Modifier.fillMaxWidth()) {
             // Left Accent Strip
@@ -521,7 +545,7 @@ fun IdeaGridCard(
                     )
             )
 
-            Column(modifier = Modifier.padding(12.dp)) {
+            Column(modifier = Modifier.padding(16.dp)) {
                 // Top Row: Icon & Pin
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -548,12 +572,12 @@ fun IdeaGridCard(
                     
                     IconButton(
                         onClick = onPinToggle,
-                        modifier = Modifier.size(24.dp)
+                        modifier = Modifier.size(48.dp).semantics { stateDescription = if (idea.isPinned) "Pinned" else "Not pinned" }
                     ) {
                         Icon(
                             imageVector = if (idea.isPinned) Icons.Default.PushPin else Icons.Outlined.PushPin,
                             contentDescription = "Pin",
-                            tint = if (idea.isPinned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
+                            tint = if (idea.isPinned) MaterialTheme.colorScheme.primary else palette.secondary,
                             modifier = Modifier.size(14.dp)
                         )
                     }
@@ -569,7 +593,7 @@ fun IdeaGridCard(
                     maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
                     textDecoration = if (idea.isPosted) TextDecoration.LineThrough else TextDecoration.None,
-                    color = if (idea.isPosted) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f) else MaterialTheme.colorScheme.onSurface
+                    color = if (idea.isPosted) palette.secondary else palette.ink
                 )
 
                 if (idea.content.isNotBlank()) {
@@ -577,20 +601,20 @@ fun IdeaGridCard(
                     Text(
                         text = idea.content,
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = palette.secondary,
                         maxLines = 4,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.alpha(if (idea.isPosted) 0.6f else 1.0f)
+                        modifier = Modifier
                     )
                 }
 
                 Spacer(modifier = Modifier.height(12.dp))
 
                 // Bottom: Status & Date
-                Row(
+                FlowRow(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -604,18 +628,18 @@ fun IdeaGridCard(
                         Text(
                             text = dateText,
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+                            color = palette.secondary
                         )
                     }
                     
                     IconButton(
                         onClick = onDelete,
-                        modifier = Modifier.size(24.dp)
+                        modifier = Modifier.size(48.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Default.DeleteOutline,
                             contentDescription = "Delete",
-                            tint = MaterialTheme.colorScheme.error.copy(alpha = 0.4f),
+                            tint = MaterialTheme.colorScheme.error,
                             modifier = Modifier.size(14.dp)
                         )
                     }
@@ -630,25 +654,25 @@ private fun CategoryBadge(category: String?, color: Long?) {
     Surface(
         color = if (color != null) Color(color).copy(alpha = 0.1f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
         shape = RoundedCornerShape(DesignSystem.CornerRadiusBadge),
-        modifier = Modifier.height(20.dp)
+        modifier = Modifier.heightIn(min = 28.dp)
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 8.dp),
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             Icon(
                 getCategoryIcon(category),
                 contentDescription = null,
-                modifier = Modifier.size(10.dp),
+                modifier = Modifier.size(14.dp),
                 tint = if (color != null) Color(color) else MaterialTheme.colorScheme.primary
             )
             Text(
                 text = category ?: "Idea",
                 style = MaterialTheme.typography.labelSmall,
-                fontSize = 10.sp,
+                fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
-                color = if (color != null) Color(color) else MaterialTheme.colorScheme.primary
+                color = MaterialTheme.colorScheme.onSurface
             )
         }
     }
@@ -656,18 +680,18 @@ private fun CategoryBadge(category: String?, color: Long?) {
 
 @Composable
 private fun StatusBadge(isPosted: Boolean) {
-    val color = if (isPosted) StatusPosted else StatusScheduled
+    val color = if (isPosted) creatorLogStatusColors.success else creatorLogStatusColors.warning
     Surface(
         color = color.copy(alpha = 0.1f),
         shape = RoundedCornerShape(DesignSystem.CornerRadiusBadge),
-        modifier = Modifier.height(20.dp)
+        modifier = Modifier.heightIn(min = 28.dp)
     ) {
         Text(
             text = if (isPosted) "Posted" else "Pending",
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
             style = MaterialTheme.typography.labelSmall,
-            fontSize = 10.sp,
-            fontWeight = FontWeight.Black,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
             color = color
         )
     }
@@ -681,7 +705,7 @@ fun EmptyIdeasState(isSearchActive: Boolean, onAddFirst: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(DesignSystem.SpacingLarge)
         ) {
             Surface(
-                modifier = Modifier.size(100.dp),
+                modifier = Modifier.size(80.dp),
                 color = MaterialTheme.colorScheme.primary.copy(alpha = 0.05f),
                 shape = CircleShape
             ) {
@@ -689,7 +713,7 @@ fun EmptyIdeasState(isSearchActive: Boolean, onAddFirst: () -> Unit) {
                     Icon(
                         imageVector = if (isSearchActive) Icons.Default.SearchOff else Icons.Outlined.Lightbulb,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.4f),
+                        tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(48.dp)
                     )
                 }
@@ -698,8 +722,8 @@ fun EmptyIdeasState(isSearchActive: Boolean, onAddFirst: () -> Unit) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(DesignSystem.SpacingTiny)) {
                 Text(
                     text = if (isSearchActive) "No ideas found" else "Workspace Empty",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Black,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
                     textAlign = TextAlign.Center
                 )
                 Text(
@@ -727,12 +751,13 @@ fun EmptyIdeasState(isSearchActive: Boolean, onAddFirst: () -> Unit) {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun IdeaFormDialog(
     editingIdea: IdeaVaultEntry? = null,
     onDismiss: () -> Unit,
-    onSave: (title: String, content: String, category: String?, color: Long?, isPosted: Boolean) -> Unit
+    onSave: (title: String, content: String, category: String?, color: Long?, isPosted: Boolean) -> Unit,
+    referenceStyle: Boolean = false
 ) {
     var title by remember { mutableStateOf(editingIdea?.title ?: "") }
     var content by remember { mutableStateOf(editingIdea?.content ?: "") }
@@ -748,13 +773,16 @@ fun IdeaFormDialog(
         }
     }
 
+    PlannerPresentation(enabled = referenceStyle) {
     AlertDialog(
         onDismissRequest = onDismiss,
+        containerColor = if (referenceStyle) MaterialTheme.colorScheme.surface else AlertDialogDefaults.containerColor,
+        tonalElevation = if (referenceStyle) 0.dp else AlertDialogDefaults.TonalElevation,
         title = {
             Text(
                 text = if (editingIdea == null) "New Idea" else "Edit Idea",
                 style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold
+                fontWeight = if (referenceStyle) FontWeight.SemiBold else FontWeight.Bold
             )
         },
         shape = RoundedCornerShape(DesignSystem.CornerRadiusLarge),
@@ -767,14 +795,14 @@ fun IdeaFormDialog(
                     Text(
                         text = "Created on $createdDateText",
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
 
                 // UI FIX: Guaranteed visible borders using onSurfaceVariant for high contrast
                 val textFieldColors = OutlinedTextFieldDefaults.colors(
                     focusedBorderColor = MaterialTheme.colorScheme.primary,
-                    unfocusedBorderColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                    unfocusedBorderColor = MaterialTheme.colorScheme.onSurfaceVariant,
                     errorBorderColor = MaterialTheme.colorScheme.error,
                     focusedLabelColor = MaterialTheme.colorScheme.primary,
                     unfocusedLabelColor = MaterialTheme.colorScheme.onSurfaceVariant
@@ -786,7 +814,7 @@ fun IdeaFormDialog(
                     label = { Text("Title") },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
-                    shape = RoundedCornerShape(DesignSystem.CornerRadiusSmall),
+                    shape = RoundedCornerShape(if (referenceStyle) 16.dp else DesignSystem.CornerRadiusSmall),
                     colors = textFieldColors
                 )
 
@@ -796,7 +824,7 @@ fun IdeaFormDialog(
                         onValueChange = { if (it.length <= 1000) content = it },
                         label = { Text("Idea details...") },
                         modifier = Modifier.fillMaxWidth().heightIn(min = 120.dp),
-                        shape = RoundedCornerShape(DesignSystem.CornerRadiusSmall),
+                        shape = RoundedCornerShape(if (referenceStyle) 16.dp else DesignSystem.CornerRadiusSmall),
                         colors = textFieldColors
                     )
                     Text(
@@ -821,7 +849,7 @@ fun IdeaFormDialog(
                             readOnly = true,
                             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = categoryExpanded) },
                             modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable).fillMaxWidth(),
-                            shape = RoundedCornerShape(DesignSystem.CornerRadiusSmall),
+                            shape = RoundedCornerShape(if (referenceStyle) 16.dp else DesignSystem.CornerRadiusSmall),
                             colors = textFieldColors
                         )
                         ExposedDropdownMenu(
@@ -856,13 +884,21 @@ fun IdeaFormDialog(
                     }
 
                     if (isCustomCategory) {
+                        val density = LocalDensity.current
+                        var labelHeightPx by remember { mutableIntStateOf(0) }
+                        // Material3 reserves 8sp above the outline; wrapped labels need more room.
+                        val labelOverflow = with(density) {
+                            (labelHeightPx / 2f - 8.sp.toPx()).coerceAtLeast(0f).toDp()
+                        }
                         OutlinedTextField(
                             value = customCategory,
                             onValueChange = { customCategory = it },
-                            label = { Text("Custom Category Name") },
-                            modifier = Modifier.fillMaxWidth(),
+                            label = {
+                                Text("Custom Category Name", onTextLayout = { labelHeightPx = it.size.height })
+                            },
+                            modifier = Modifier.fillMaxWidth().padding(top = labelOverflow),
                             singleLine = true,
-                            shape = RoundedCornerShape(DesignSystem.CornerRadiusSmall),
+                            shape = RoundedCornerShape(if (referenceStyle) 16.dp else DesignSystem.CornerRadiusSmall),
                             colors = textFieldColors
                         )
                     }
@@ -871,39 +907,43 @@ fun IdeaFormDialog(
                 // Color Selection
                 Column(verticalArrangement = Arrangement.spacedBy(DesignSystem.SpacingSmall)) {
                     Text("Color Label", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(DesignSystem.SpacingSmall)
-                    ) {
-                        IdeaLabelColors.forEach { color ->
-                            val isSelected = selectedColor == color
-                            Box(
-                                modifier = Modifier
-                                    .size(DesignSystem.IconSizeLarge)
-                                    .clip(CircleShape)
-                                    .background(if (color == Color.Transparent) MaterialTheme.colorScheme.surfaceVariant else color)
-                                    .border(
-                                        width = if (isSelected) 3.dp else 0.dp,
-                                        color = if (isSelected) Color.White else Color.Transparent,
-                                        shape = CircleShape
-                                    )
-                                    .clickable { selectedColor = color },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                if (isSelected) {
-                                    Icon(
-                                        imageVector = Icons.Default.Check,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(16.dp),
-                                        tint = if (color == Color.Transparent) MaterialTheme.colorScheme.primary else Color.White
-                                    )
-                                } else if (color == Color.Transparent) {
-                                    Icon(
-                                        imageVector = Icons.Default.Block,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(16.dp),
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        IdeaLabelColors.chunked(3).forEach { swatchRow ->
+                            Row(horizontalArrangement = Arrangement.spacedBy(DesignSystem.SpacingSmall)) {
+                                swatchRow.forEach { color ->
+                                    val isSelected = selectedColor == color
+                                    val label = listOf("No colour", "Red", "Orange", "Yellow", "Green", "Blue", "Purple", "Pink", "Gray")[IdeaLabelColors.indexOf(color)]
+                                    val foreground = if (color == Color.Transparent) MaterialTheme.colorScheme.onSurface else if (color.luminance() > 0.45f) Color.Black else Color.White
+                                    Box(
+                                        modifier = Modifier
+                                            .size(48.dp)
+                                            .semantics { contentDescription = label; selected = isSelected; role = Role.Button }
+                                            .clip(CircleShape)
+                                            .background(if (color == Color.Transparent) MaterialTheme.colorScheme.surfaceVariant else color)
+                                            .border(
+                                                width = if (isSelected) 3.dp else 0.dp,
+                                                color = if (isSelected) foreground else Color.Transparent,
+                                                shape = CircleShape
+                                            )
+                                            .clickable { selectedColor = color },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        if (isSelected) {
+                                            Icon(
+                                                imageVector = Icons.Default.Check,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(16.dp),
+                                                tint = foreground
+                                            )
+                                        } else if (color == Color.Transparent) {
+                                            Icon(
+                                                imageVector = Icons.Default.Block,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(16.dp),
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -940,7 +980,7 @@ fun IdeaFormDialog(
                     onSave(title, content, finalCategory, if (selectedColor == Color.Transparent) null else selectedColor.toArgb().toLong(), isPosted) 
                 },
                 enabled = title.isNotBlank() && content.isNotBlank(),
-                shape = RoundedCornerShape(DesignSystem.CornerRadiusSmall)
+                shape = RoundedCornerShape(if (referenceStyle) 16.dp else DesignSystem.CornerRadiusSmall)
             ) {
                 Text("Save to Workspace")
             }
@@ -951,4 +991,5 @@ fun IdeaFormDialog(
             }
         }
     )
+    }
 }

@@ -31,6 +31,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -59,6 +60,7 @@ fun DashboardScreen(
     onNavigateToPromotions: () -> Unit,
     onNavigateToAddEditPromotion: (Promotion?) -> Unit,
     onNavigateToDailyStreak: () -> Unit,
+    onNavigateToCalendar: () -> Unit,
     onTabSelected: (TrackerTab) -> Unit,
     snackbarHostState: SnackbarHostState,
     modifier: Modifier = Modifier,
@@ -85,14 +87,14 @@ fun DashboardScreen(
 
     LazyColumn(
         state = lazyListState,
-        modifier = modifier.fillMaxSize().navigationBarsPadding(),
+        modifier = modifier.fillMaxSize().background(referencePalette.background).navigationBarsPadding(),
         contentPadding = PaddingValues(
             start = DesignSystem.ScreenPadding,
-            top = DesignSystem.ScreenPadding,
+            top = DesignSystem.SpacingSmall,
             end = DesignSystem.ScreenPadding,
-            bottom = 116.dp // Clear the Floating Nav Bar
+            bottom = 140.dp // Clear the Floating Nav Bar (increased from 116dp to fix calendar button overlap)
         ),
-        verticalArrangement = Arrangement.spacedBy(DesignSystem.SectionSpacing)
+        verticalArrangement = Arrangement.spacedBy(DesignSystem.SpacingMedium)
     ) {
         if (stats == null) {
             item {
@@ -120,25 +122,7 @@ fun DashboardScreen(
                 ProductivitySummaryGrid(stats = dashboardStats)
             }
 
-            // 3. Creator Calendar
-            item {
-                val songPosts by viewModel.allSongPosts.collectAsState()
-                val reminders by viewModel.allReminders.collectAsState()
-                
-                Column(verticalArrangement = Arrangement.spacedBy(DesignSystem.SpacingMedium)) {
-                    SectionTitle(title = "Creator Calendar", icon = Icons.Default.CalendarMonth)
-                    CreatorCalendar(
-                        songs = songPosts ?: emptyList(),
-                        reminders = reminders ?: emptyList(),
-                        now = System.currentTimeMillis(),
-                        onDateSelected = { date, songs, items ->
-                            selectedDateHub = date
-                            hubSongs = songs
-                            hubReminders = items
-                        }
-                    )
-                }
-            }
+            // 3. Creator Calendar is removed from here
 
             // 4. Promotion Earnings Insight
             item {
@@ -147,32 +131,6 @@ fun DashboardScreen(
                     hasPromotions = dashboardStats.promotionStats.totalEarnings > 0,
                     onViewAll = onNavigateToPromotions,
                     onAddPromotion = { onNavigateToAddEditPromotion(null) }
-                )
-            }
-
-            // 5. Today's Agenda
-            item {
-                val allIdeas by viewModel.allIdeas.collectAsState()
-                val todayAgenda by viewModel.todayAgendaItems.collectAsState()
-                
-                TodayAgendaSection(
-                    todaySongs = todayAgenda.first,
-                    todayReminders = todayAgenda.second,
-                    pendingIdeasCount = dashboardStats.pendingIdeasCount,
-                    ideas = allIdeas ?: emptyList(),
-                    onOpenSong = onNavigateToAddEdit,
-                    onOpenReminders = {
-                        val today = Calendar.getInstance().apply {
-                            set(Calendar.HOUR_OF_DAY, 0)
-                            set(Calendar.MINUTE, 0)
-                            set(Calendar.SECOND, 0)
-                            set(Calendar.MILLISECOND, 0)
-                        }.timeInMillis
-                        selectedDateHub = today
-                        hubSongs = todayAgenda.first
-                        hubReminders = todayAgenda.second
-                    },
-                    onOpenPlanner = { onTabSelected(TrackerTab.PLANNER) }
                 )
             }
 
@@ -185,7 +143,8 @@ fun DashboardScreen(
                         reminderToEdit = null
                         selectedDateHub = System.currentTimeMillis()
                         showReminderDialog = true
-                    }
+                    },
+                    onOpenCalendar = onNavigateToCalendar
                 )
             }
             
@@ -194,6 +153,7 @@ fun DashboardScreen(
             }
         }
     }
+
 
     // Hub Bottom Sheet
     if (selectedDateHub != null) {
@@ -310,152 +270,46 @@ fun WelcomeCard(onQuickAddClicked: () -> Unit) {
 
 @Composable
 fun DashboardShimmerSkeleton() {
-    Column(verticalArrangement = Arrangement.spacedBy(DesignSystem.SectionSpacing)) {
-        ShimmerCard(height = 180.dp) // Hero
-        Row(horizontalArrangement = Arrangement.spacedBy(DesignSystem.CardSpacing)) {
-            ShimmerCard(modifier = Modifier.weight(1f), height = 80.dp)
-            ShimmerCard(modifier = Modifier.weight(1f), height = 80.dp)
-            ShimmerCard(modifier = Modifier.weight(1f), height = 80.dp)
+    Column(verticalArrangement = Arrangement.spacedBy(DesignSystem.SpacingMedium)) {
+        ShimmerCard(height = 140.dp) // Hero
+        Row(horizontalArrangement = Arrangement.spacedBy(DesignSystem.SpacingMedium)) {
+            ShimmerCard(modifier = Modifier.weight(1f), height = 70.dp)
+            ShimmerCard(modifier = Modifier.weight(1f), height = 70.dp)
+            ShimmerCard(modifier = Modifier.weight(1f), height = 70.dp)
         }
-        ShimmerCard(height = 300.dp) // Calendar
-        ShimmerCard(height = 150.dp) // Agenda
+        ShimmerCard(height = 240.dp) // Promotion Earnings
+        ShimmerCard(height = 120.dp) // Quick Actions
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun DashboardPremiumHeroCard(stats: DashboardStats, onStreakClick: () -> Unit) {
-    val animatedCount by animateIntAsState(
-        targetValue = stats.postedSongsCount,
-        animationSpec = tween(DesignSystem.AnimationDurationLong, easing = FastOutSlowInEasing),
-        label = "heroCount"
-    )
-
-    var visible by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { visible = true }
-
-    val interactionSource = remember { MutableInteractionSource() }
-    val isPressed by interactionSource.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (isPressed) DesignSystem.PressScale else 1.0f,
-        label = "hero_scale"
-    )
-
-    AnimatedVisibility(
-        visible = visible,
-        enter = fadeIn(tween(DesignSystem.AnimationDurationMedium)) + scaleIn(tween(DesignSystem.AnimationDurationMedium, easing = FastOutSlowInEasing), initialScale = 0.92f)
-    ) {
-        Card(
-            modifier = Modifier
-                .fillMaxWidth()
-                .scale(scale),
-            shape = RoundedCornerShape(DesignSystem.CornerRadiusLarge),
-            colors = CardDefaults.cardColors(containerColor = Color.Transparent),
-            elevation = CardDefaults.cardElevation(defaultElevation = 8.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .background(
-                        Brush.linearGradient(
-                            listOf(HeroGradientStart, HeroGradientEnd),
-                            start = androidx.compose.ui.geometry.Offset(0f, 0f),
-                            end = androidx.compose.ui.geometry.Offset.Infinite
-                        )
-                    )
-                    .padding(DesignSystem.CardPadding)
-            ) {
-                val greeting = remember { getTimeGreeting() }
-                Column(verticalArrangement = Arrangement.spacedBy(DesignSystem.SpacingMedium)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.Top
-                    ) {
-                        Column {
-                            Text(
-                                text = greeting,
-                                style = MaterialTheme.typography.labelLarge,
-                                color = Color.White.copy(alpha = 0.8f)
-                            )
-                            Text(
-                                text = "CreatorLog",
-                                style = MaterialTheme.typography.headlineMedium,
-                                fontWeight = FontWeight.Black,
-                                color = Color.White
-                            )
-                            Text(
-                                text = "Your Content Hub",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = Color.White.copy(alpha = 0.7f)
-                            )
-                        }
-                        
-                        // Small Daily Streak Indicator
-                        Surface(
-                            onClick = onStreakClick,
-                            color = Color.White.copy(alpha = 0.15f),
-                            shape = RoundedCornerShape(DesignSystem.CornerRadiusMedium),
-                            modifier = Modifier.padding(top = 4.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                // CreatorLog-themed Blue -> Purple Flame
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = Icons.Default.Whatshot,
-                                        contentDescription = null,
-                                        modifier = Modifier
-                                            .size(20.dp)
-                                            .graphicsLayer(alpha = 0.99f)
-                                            .drawWithCache {
-                                                onDrawWithContent {
-                                                    drawContent()
-                                                    drawRect(
-                                                        brush = Brush.verticalGradient(
-                                                            colors = listOf(PrimaryBlue, SecondaryPurple)
-                                                        ),
-                                                        blendMode = BlendMode.SrcIn
-                                                    )
-                                                }
-                                            },
-                                        tint = MaterialTheme.colorScheme.primary
-                                    )
-                                }
-                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Text(
-                                        text = stats.currentStreak.toString(),
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.Black,
-                                        color = Color.White,
-                                        lineHeight = 18.sp
-                                    )
-                                    Text(
-                                        text = "Day Streak",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = Color.White.copy(alpha = 0.9f),
-                                        fontSize = 8.sp,
-                                        lineHeight = 10.sp
-                                    )
-                                }
-                            }
-                        }
-                    }
-
+    val palette = referencePalette
+    val minimumCardWidth = 140.dp * LocalDensity.current.fontScale
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(getTimeGreeting(), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold, color = palette.ink)
+            Text("Keep creating, keep growing! ✨", style = MaterialTheme.typography.bodyMedium, color = palette.secondary)
+        }
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp), maxItemsInEachRow = 2) {
+            Surface(Modifier.weight(1f).widthIn(min = minimumCardWidth).heightIn(min = 94.dp), shape = RoundedCornerShape(24.dp), color = palette.surface, contentColor = palette.ink, shadowElevation = 3.dp, border = BorderStroke(1.dp, palette.edge)) {
+                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Icon(Icons.Default.PlayArrow, null, Modifier.size(36.dp).background(palette.soft, CircleShape).padding(7.dp), tint = palette.accent)
                     Column {
-                        Text(
-                            text = animatedCount.toString(),
-                            style = MaterialTheme.typography.displayLarge,
-                            fontWeight = FontWeight.Black,
-                            color = Color.White
-                        )
-                        Text(
-                            text = "Posts Published",
-                            style = MaterialTheme.typography.titleSmall,
-                            color = Color.White.copy(alpha = 0.9f)
-                        )
+                        AnimatedContent(
+                            targetState = stats.postedSongsCount,
+                            transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(150)) },
+                            label = "published_count"
+                        ) { count -> Text(count.toString(), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
+                        Text("Posts Published", style = MaterialTheme.typography.labelMedium, color = palette.secondary)
                     }
+                }
+            }
+            Surface(onClick = onStreakClick, modifier = Modifier.weight(1f).widthIn(min = minimumCardWidth).heightIn(min = 94.dp), shape = RoundedCornerShape(24.dp), color = palette.surface, contentColor = palette.ink, shadowElevation = 3.dp, border = BorderStroke(1.dp, palette.edge)) {
+                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Icon(Icons.Default.Whatshot, null, Modifier.size(36.dp).background(palette.soft, CircleShape).padding(7.dp), tint = palette.accent)
+                    Text("${stats.currentStreak} Day Streak", style = MaterialTheme.typography.titleMedium)
                 }
             }
         }
@@ -480,7 +334,7 @@ fun SectionTitle(title: String, icon: ImageVector) {
     ) {
         Icon(
             imageVector = icon,
-            contentDescription = title,
+            contentDescription = null,
             tint = MaterialTheme.colorScheme.primary,
             modifier = Modifier.size(20.dp)
         )
@@ -507,33 +361,38 @@ fun ProductivitySummaryGrid(stats: DashboardStats) {
         )
     }
 
-    Column(verticalArrangement = Arrangement.spacedBy(DesignSystem.SpacingMedium)) {
-        SectionTitle(title = "Daily Summary", icon = Icons.Default.Dashboard)
-        
+    val palette = referencePalette
+    val icons = listOf(Icons.Default.Layers, Icons.Default.Lightbulb, Icons.Default.Done, Icons.Default.PlayArrow, Icons.Default.CalendarMonth, Icons.Default.ContentCopy)
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("Daily Summary", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = palette.ink)
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val minimumCell = 94.dp * LocalDensity.current.fontScale
+        val columns = if (maxWidth >= minimumCell * 3 + 16.dp) 3 else if (maxWidth >= minimumCell * 2 + 8.dp) 2 else 1
+        val cellWidth = (maxWidth - 8.dp * (columns - 1)) / columns
         FlowRow(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(DesignSystem.CardSpacing),
-            verticalArrangement = Arrangement.spacedBy(DesignSystem.CardSpacing),
-            maxItemsInEachRow = 3
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            maxItemsInEachRow = columns
         ) {
-            metrics.forEach { (label, value) ->
-                Card(
-                    modifier = Modifier.weight(1f).widthIn(min = 100.dp),
-                    shape = RoundedCornerShape(DesignSystem.CornerRadiusLarge),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(DesignSystem.BorderThickness, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                ) {
-                    Column(
-                        modifier = Modifier.padding(DesignSystem.SpacingMedium),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Text(text = value.toString(), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black)
-                        Text(text = label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            metrics.forEachIndexed { index, (label, value) ->
+                Surface(Modifier.width(cellWidth).heightIn(min = 72.dp), shape = RoundedCornerShape(18.dp), color = palette.surface, contentColor = palette.ink, shadowElevation = 2.dp, border = BorderStroke(1.dp, palette.edge)) {
+                    Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                            Icon(icons[index], null, Modifier.size(28.dp).background(palette.soft, CircleShape).padding(5.dp), tint = palette.accent)
+                            AnimatedContent(
+                                targetState = value,
+                                transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(150)) },
+                                label = "summary_value"
+                            ) { number -> Text(number.toString(), style = MaterialTheme.typography.titleMedium) }
+                        }
+                        Text(label, style = MaterialTheme.typography.labelSmall, color = palette.secondary)
                     }
                 }
             }
         }
     }
+}
 }
 
 @Composable
@@ -641,93 +500,40 @@ fun AgendaItem(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun QuickActionsHub(
     onAddSong: () -> Unit,
     onAddIdea: () -> Unit,
-    onAddReminder: () -> Unit
+    onAddReminder: () -> Unit,
+    onOpenCalendar: () -> Unit
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(DesignSystem.SpacingMedium)) {
-        SectionTitle(title = "Quick Actions", icon = Icons.Default.RocketLaunch)
-        
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(DesignSystem.CardSpacing)
-        ) {
-            ActionCard(
-                title = "Add Content",
-                icon = Icons.Default.AddCircle,
-                color = MaterialTheme.colorScheme.primary,
-                onClick = onAddSong,
-                modifier = Modifier.weight(1f)
-            )
-            ActionCard(
-                title = "New Idea",
-                icon = Icons.Default.Lightbulb,
-                color = StatusScheduled,
-                onClick = onAddIdea,
-                modifier = Modifier.weight(1f)
-            )
-            ActionCard(
-                title = "Reminder",
-                icon = Icons.Default.NotificationsActive,
-                color = StatusReminder,
-                onClick = onAddReminder,
-                modifier = Modifier.weight(1f)
-            )
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("Quick Actions", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = referencePalette.ink)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), maxItemsInEachRow = 4) {
+            ActionCard("Add Content", Icons.Default.AddCircle, referencePalette.accent, onAddSong, Modifier.weight(1f).widthIn(min = 72.dp * LocalDensity.current.fontScale))
+            ActionCard("New Idea", Icons.Default.Lightbulb, referencePalette.accent, onAddIdea, Modifier.weight(1f).widthIn(min = 72.dp * LocalDensity.current.fontScale))
+            ActionCard("Reminder", Icons.Default.NotificationsActive, referencePalette.accent, onAddReminder, Modifier.weight(1f).widthIn(min = 72.dp * LocalDensity.current.fontScale))
+            ActionCard("Calendar", Icons.Default.CalendarMonth, referencePalette.accent, onOpenCalendar, Modifier.weight(1f).widthIn(min = 72.dp * LocalDensity.current.fontScale))
         }
     }
 }
 
 @Composable
-fun ActionCard(
-    title: String,
-    icon: ImageVector,
-    color: Color,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
+fun ActionCard(title: String, icon: ImageVector, color: Color, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (isPressed) DesignSystem.PressScale else 1.0f,
-        animationSpec = tween(durationMillis = 100, easing = FastOutSlowInEasing),
-        label = "action_scale"
+    val container by animateColorAsState(
+        if (isPressed) referencePalette.soft else referencePalette.surface,
+        tween(DesignSystem.AnimationDurationShort), label = "quick_action_press"
     )
-
-    Card(
-        modifier = modifier
-            .scale(scale)
-            .clickable(
-                interactionSource = interactionSource,
-                indication = ripple(),
-                onClick = onClick
-            ),
-        shape = RoundedCornerShape(DesignSystem.CornerRadiusLarge),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(DesignSystem.BorderThickness, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+    Surface(
+        onClick = onClick, modifier = modifier.heightIn(min = 80.dp),
+        shape = RoundedCornerShape(22.dp), color = container, contentColor = referencePalette.ink, shadowElevation = 3.dp, border = BorderStroke(1.dp, referencePalette.edge), interactionSource = interactionSource
     ) {
-        Column(
-            modifier = Modifier.padding(DesignSystem.SpacingMedium).fillMaxWidth(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(DesignSystem.SpacingSmall)
-        ) {
-            Surface(
-                modifier = Modifier.size(40.dp),
-                color = color.copy(alpha = 0.1f),
-                shape = CircleShape
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(20.dp))
-                }
-            }
-            Text(
-                text = title,
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Bold,
-                textAlign = TextAlign.Center
-            )
+        Column(Modifier.padding(horizontal = 6.dp, vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(26.dp))
+            Text(title, style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center)
         }
     }
 }

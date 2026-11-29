@@ -31,6 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
@@ -86,8 +87,8 @@ fun StatusBadge(status: SongStatus?) {
     if (status == null) return
 
     val color = when (status) {
-        SongStatus.SCHEDULED -> StatusScheduled
-        SongStatus.POSTED -> StatusPosted
+        SongStatus.SCHEDULED -> creatorLogStatusColors.warning
+        SongStatus.POSTED -> creatorLogStatusColors.success
     }
     
     val text = when (status) {
@@ -96,13 +97,13 @@ fun StatusBadge(status: SongStatus?) {
     }
 
     Surface(
-        modifier = Modifier.height(DesignSystem.StatusBadgeHeight),
+        modifier = Modifier.heightIn(min = DesignSystem.StatusBadgeHeight),
         color = color.copy(alpha = 0.15f),
         shape = RoundedCornerShape(DesignSystem.CornerRadiusBadge),
         border = BorderStroke(DesignSystem.BorderThickness, color.copy(alpha = 0.4f))
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = DesignSystem.SpacingNormal),
+            modifier = Modifier.padding(horizontal = DesignSystem.SpacingSmall, vertical = DesignSystem.SpacingTiny),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(DesignSystem.SpacingTiny + 2.dp)
         ) {
@@ -117,7 +118,7 @@ fun StatusBadge(status: SongStatus?) {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun SongsScreen(
     viewModel: TrackerViewModel, 
@@ -220,7 +221,16 @@ fun SongsScreen(
         }
     }
 
-    Box(modifier = modifier.fillMaxSize()) {
+    val palette = referencePalette
+    MaterialTheme(colorScheme = MaterialTheme.colorScheme.copy(
+        primary = palette.accent, onPrimary = palette.background,
+        primaryContainer = palette.soft, onPrimaryContainer = palette.ink,
+        background = palette.background, onBackground = palette.ink,
+        surface = palette.surface, onSurface = palette.ink,
+        surfaceVariant = palette.soft, onSurfaceVariant = palette.secondary,
+        outline = palette.secondary, outlineVariant = palette.soft
+    )) {
+    Box(modifier = modifier.fillMaxSize().background(palette.background)) {
         Column(modifier = Modifier.fillMaxSize().navigationBarsPadding()) {
             // Unified Search Toolbar Row
             Row(
@@ -254,39 +264,40 @@ fun SongsScreen(
             ) {
                 Card(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = DesignSystem.ScreenPadding, vertical = DesignSystem.SpacingTiny),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
-                    shape = RoundedCornerShape(DesignSystem.CornerRadiusLarge),
-                    border = BorderStroke(DesignSystem.BorderThickness, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    shape = RoundedCornerShape(24.dp),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                    border = BorderStroke(DesignSystem.BorderThickness, palette.edge)
                 ) {
-                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("Filter by Status", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                    Column(modifier = Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("Filter by Status", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
                             DateFilter.entries.forEach { filter ->
-                                FilterChip(selected = dateFilter == filter, onClick = { dateFilter = filter }, label = { Text(filter.displayName, fontSize = 11.sp) })
+                                FilterChip(selected = dateFilter == filter, onClick = { dateFilter = filter }, label = { Text(filter.displayName, style = MaterialTheme.typography.labelLarge) })
                             }
                         }
 
-                        Text("Sort By", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                        Text("Sort By", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
                             SortOption.entries.forEach { option ->
-                                FilterChip(selected = sortBy == option, onClick = { sortBy = option }, label = { Text(option.displayName, fontSize = 11.sp) })
+                                FilterChip(selected = sortBy == option, onClick = { sortBy = option }, label = { Text(option.displayName, style = MaterialTheme.typography.labelLarge) })
                             }
                         }
                         
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Box(modifier = Modifier.weight(1f)) {
+                        FlowRow(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), maxItemsInEachRow = 2) {
+                            Box(modifier = Modifier.weight(1f).widthIn(min = 140.dp * LocalDensity.current.fontScale)) {
                                 FilterDropdown(label = "Language", selectedOption = selectedLanguage, options = languagesList, onOptionSelected = { selectedLanguage = it })
                             }
-                            Box(modifier = Modifier.weight(1f)) {
+                            Box(modifier = Modifier.weight(1f).widthIn(min = 140.dp * LocalDensity.current.fontScale)) {
                                 FilterDropdown(label = "Singer", selectedOption = selectedSinger, options = singersList, onOptionSelected = { selectedSinger = it })
                             }
                         }
 
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Box(modifier = Modifier.weight(1f)) {
+                        FlowRow(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), maxItemsInEachRow = 2) {
+                            Box(modifier = Modifier.weight(1f).widthIn(min = 140.dp * LocalDensity.current.fontScale)) {
                                 FilterDropdown(label = "Movie", selectedOption = selectedMovie, options = moviesList, onOptionSelected = { selectedMovie = it })
                             }
-                            Box(modifier = Modifier.weight(1f).align(Alignment.CenterVertically)) {
+                            Box(modifier = Modifier.weight(1f).widthIn(min = 140.dp * LocalDensity.current.fontScale)) {
                                 TextButton(onClick = { dateFilter = DateFilter.ALL; sortBy = SortOption.NEWEST; selectedLanguage = "All"; selectedSinger = "All"; selectedMovie = "All" }, modifier = Modifier.fillMaxWidth()) {
                                     Icon(Icons.Default.RestartAlt, contentDescription = null, modifier = Modifier.size(16.dp))
                                     Spacer(modifier = Modifier.width(4.dp))
@@ -340,7 +351,7 @@ fun SongsScreen(
                     }
                 } else {
                     LazyVerticalGrid(
-                        columns = GridCells.Fixed(2),
+                        columns = GridCells.Adaptive(152.dp * LocalDensity.current.fontScale),
                         state = lazyGridState,
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(DesignSystem.ScreenPadding, DesignSystem.SpacingSmall, DesignSystem.ScreenPadding, 120.dp),
@@ -418,6 +429,7 @@ fun SongsScreen(
             }
         )
     }
+    }
 }
 
 @Composable
@@ -459,21 +471,21 @@ fun GroupedDuplicateDialog(
                 if (matches.exact.isNotEmpty()) {
                     MatchSection(
                         title = "Exact Match",
-                        color = StatusPosted,
+                        color = creatorLogStatusColors.success,
                         songs = matches.exact
                     )
                 }
                 if (matches.possible.isNotEmpty()) {
                     MatchSection(
                         title = "Possible Duplicate",
-                        color = StatusScheduled,
+                        color = creatorLogStatusColors.warning,
                         songs = matches.possible
                     )
                 }
                 if (matches.similar.isNotEmpty()) {
                     MatchSection(
                         title = "Similar Song",
-                        color = AccentAzure,
+                        color = MaterialTheme.colorScheme.primary,
                         songs = matches.similar
                     )
                 }
@@ -534,7 +546,7 @@ fun MatchSection(title: String, color: Color, songs: List<SongPost>) {
             Text(
                 text = title,
                 fontWeight = FontWeight.Bold,
-                fontSize = 12.sp,
+                fontSize = 13.sp,
                 color = color
             )
         }
@@ -558,19 +570,19 @@ fun MatchSection(title: String, color: Color, songs: List<SongPost>) {
                     )
                     Text(
                         text = "Movie: ${song.movieName}",
-                        fontSize = 11.sp,
+                        fontSize = 13.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     if (song.singers.isNotBlank()) {
                         Text(
                             text = "Singer: ${song.singers}",
-                            fontSize = 11.sp,
+                            fontSize = 13.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                     Text(
                         text = "Date: $dateStr",
-                        fontSize = 11.sp,
+                        fontSize = 13.sp,
                         fontWeight = FontWeight.Medium,
                         color = MaterialTheme.colorScheme.primary
                     )
@@ -580,12 +592,12 @@ fun MatchSection(title: String, color: Color, songs: List<SongPost>) {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun FilterDropdown(label: String, selectedOption: String, options: List<String>, onOptionSelected: (String) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
     ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = !expanded }) {
-        OutlinedTextField(readOnly = true, value = selectedOption, onValueChange = {}, label = { Text(label, fontSize = 11.sp) }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) }, modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable).fillMaxWidth(), shape = RoundedCornerShape(12.dp))
+        OutlinedTextField(readOnly = true, value = selectedOption, onValueChange = {}, label = { Text(label, style = MaterialTheme.typography.labelLarge) }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) }, modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable).fillMaxWidth(), shape = RoundedCornerShape(12.dp))
         ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             DropdownMenuItem(text = { Text("All") }, onClick = { onOptionSelected("All"); expanded = false })
             options.forEach { option -> DropdownMenuItem(text = { Text(option) }, onClick = { onOptionSelected(option); expanded = false }) }
@@ -604,6 +616,7 @@ fun EmptySongsState(isSearchActive: Boolean, onAddFirst: () -> Unit) {
     )
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SongHistoryCard(
     song: SongPost,
@@ -618,37 +631,37 @@ fun SongHistoryCard(
         SimpleDateFormat("dd MMM yyyy", Locale.getDefault()).format(Date(song.postDate))
     } else "No Date"
 
+    val palette = referencePalette
     val haptic = LocalHapticFeedback.current
     
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .workspacePressAnimation()
-            .then(if (isHighlighted) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(DesignSystem.CornerRadiusLarge)) else Modifier),
-        shape = RoundedCornerShape(DesignSystem.CornerRadiusLarge),
+            .then(if (isHighlighted) Modifier.border(2.dp, palette.accent, RoundedCornerShape(24.dp)) else Modifier),
+        shape = RoundedCornerShape(24.dp),
         colors = CardDefaults.cardColors(
-            containerColor = if (isHighlighted) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.2f) 
-            else MaterialTheme.colorScheme.surfaceVariant
+            containerColor = if (isHighlighted) palette.soft else palette.surface,
+            contentColor = palette.ink
         ),
-        border = BorderStroke(DesignSystem.BorderThickness, MaterialTheme.colorScheme.outlineVariant),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp, pressedElevation = 4.dp),
+        border = BorderStroke(DesignSystem.BorderThickness, palette.edge),
+        elevation = CardDefaults.cardElevation(defaultElevation = 3.dp, pressedElevation = 1.dp),
         onClick = onEdit
     ) {
         Column(modifier = Modifier.padding(DesignSystem.CardPadding)) {
             // TOP ROW
-            Row(
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DesignSystem.SpacingSmall)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(DesignSystem.SpacingSmall), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     StatusBadge(status)
                     if (isDuplicateBadgeVisible) {
                         Surface(
                             color = MaterialTheme.colorScheme.error.copy(alpha = 0.1f), 
                             shape = RoundedCornerShape(DesignSystem.CornerRadiusBadge), 
                             border = BorderStroke(DesignSystem.BorderThickness, MaterialTheme.colorScheme.error.copy(alpha = 0.5f)),
-                            modifier = Modifier.height(DesignSystem.StatusBadgeHeight)
+                            modifier = Modifier.heightIn(min = DesignSystem.StatusBadgeHeight)
                         ) {
                             Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 10.dp)) {
                                 Text(
@@ -663,8 +676,9 @@ fun SongHistoryCard(
                 }
                 Text(
                     text = "#${String.format(Locale.US, "%04d", song.entryNumber)}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = palette.secondary
                 )
             }
 
@@ -673,7 +687,8 @@ fun SongHistoryCard(
             // SECOND ROW: Song Title
             Text(
                 text = song.title,
-                style = MaterialTheme.typography.titleLarge,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
@@ -684,8 +699,8 @@ fun SongHistoryCard(
                 Text(
                     text = song.movieName,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.primary,
-                    maxLines = 1,
+                    color = palette.accent,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
             }
@@ -696,8 +711,8 @@ fun SongHistoryCard(
                 Text(
                     text = song.singers,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
+                    color = palette.secondary,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
             }
@@ -708,8 +723,8 @@ fun SongHistoryCard(
                 Text(
                     text = song.musicDirector,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.tertiary,
-                    maxLines = 1,
+                    color = palette.secondary,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
             }
@@ -717,16 +732,17 @@ fun SongHistoryCard(
             Spacer(modifier = Modifier.height(DesignSystem.SpacingNormal))
 
             // BOTTOM ROW
-            Row(
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DesignSystem.SpacingSmall)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(DesignSystem.SpacingSmall), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
                         text = dateStr,
+                        modifier = Modifier.align(Alignment.CenterVertically),
                         style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+                        color = palette.secondary
                     )
                     if (song.contentLink != null) {
                         val context = LocalContext.current
@@ -735,13 +751,13 @@ fun SongHistoryCard(
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                 com.creatorlog.app.util.openContentLink(context, song.contentLink) 
                             },
-                            modifier = Modifier.size(32.dp)
+                            modifier = Modifier.size(48.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.OpenInNew, 
                                 contentDescription = "Open Post", 
                                 tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(18.dp)
+                                modifier = Modifier.size(20.dp)
                             )
                         }
                     }
@@ -767,6 +783,7 @@ fun SongHistoryCard(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SongGridCard(
     song: SongPost,
@@ -781,34 +798,35 @@ fun SongGridCard(
         SimpleDateFormat("dd MMM yyyy", Locale.getDefault()).format(Date(song.postDate))
     } else "No Date"
 
+    val palette = referencePalette
     val haptic = LocalHapticFeedback.current
 
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .height(180.dp)
-            .workspacePressAnimation()
-            .then(if (isHighlighted) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(DesignSystem.CornerRadiusLarge)) else Modifier),
-        shape = RoundedCornerShape(DesignSystem.CornerRadiusLarge),
+            .heightIn(min = 180.dp)
+            .then(if (isHighlighted) Modifier.border(2.dp, palette.accent, RoundedCornerShape(24.dp)) else Modifier),
+        shape = RoundedCornerShape(24.dp),
         colors = CardDefaults.cardColors(
-            containerColor = if (isHighlighted) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.2f) 
-            else MaterialTheme.colorScheme.surfaceVariant
+            containerColor = if (isHighlighted) palette.soft else palette.surface,
+            contentColor = palette.ink
         ),
-        border = BorderStroke(DesignSystem.BorderThickness, MaterialTheme.colorScheme.outlineVariant),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp, pressedElevation = 4.dp),
+        border = BorderStroke(DesignSystem.BorderThickness, palette.edge),
+        elevation = CardDefaults.cardElevation(defaultElevation = 3.dp, pressedElevation = 1.dp),
         onClick = onEdit
     ) {
-        Column(modifier = Modifier.padding(DesignSystem.SpacingMedium).fillMaxSize()) {
-            Row(
-                modifier = Modifier.fillMaxWidth(), 
-                horizontalArrangement = Arrangement.SpaceBetween, 
-                verticalAlignment = Alignment.Top
+        Column(modifier = Modifier.padding(DesignSystem.SpacingMedium)) {
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 StatusBadge(status)
                 Text(
                     text = "#${String.format(Locale.US, "%04d", song.entryNumber)}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = palette.secondary
                 )
             }
             
@@ -817,6 +835,7 @@ fun SongGridCard(
             Text(
                 text = song.title,
                 style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
@@ -826,8 +845,8 @@ fun SongGridCard(
                 Text(
                     text = song.movieName,
                     style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                    maxLines = 1,
+                    color = palette.accent,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
             }
@@ -842,18 +861,18 @@ fun SongGridCard(
                 )
             }
 
-            Spacer(modifier = Modifier.weight(1f))
+            Spacer(modifier = Modifier.height(DesignSystem.SpacingNormal))
 
-            Row(
-                modifier = Modifier.fillMaxWidth(), 
-                horizontalArrangement = Arrangement.SpaceBetween, 
-                verticalAlignment = Alignment.CenterVertically
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DesignSystem.SpacingTiny)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(DesignSystem.SpacingTiny), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
                         text = dateStr,
+                        modifier = Modifier.align(Alignment.CenterVertically),
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+                        color = palette.secondary
                     )
                     if (song.contentLink != null) {
                         val context = LocalContext.current
@@ -862,20 +881,20 @@ fun SongGridCard(
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                 com.creatorlog.app.util.openContentLink(context, song.contentLink) 
                             },
-                            modifier = Modifier.size(24.dp)
+                            modifier = Modifier.size(48.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.OpenInNew, 
                                 contentDescription = "Open Post", 
                                 tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(14.dp)
+                                modifier = Modifier.size(20.dp)
                             )
                         }
                     }
                 }
                 Row {
                     IconButton(onClick = onEdit, modifier = Modifier.size(48.dp)) {
-                        Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(22.dp))
+                        Icon(Icons.Default.Edit, contentDescription = "Edit", modifier = Modifier.size(22.dp))
                     }
                     IconButton(
                         onClick = { 
@@ -886,7 +905,7 @@ fun SongGridCard(
                     ) {
                         Icon(
                             Icons.Default.Delete, 
-                            contentDescription = null, 
+                            contentDescription = "Delete",
                             tint = MaterialTheme.colorScheme.error, 
                             modifier = Modifier.size(22.dp)
                         )

@@ -5,6 +5,7 @@ import androidx.compose.animation.core.*
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -17,6 +18,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -26,6 +28,7 @@ import com.creatorlog.app.ui.PromotionFilter
 import com.creatorlog.app.ui.TrackerViewModel
 import com.creatorlog.app.ui.ViewMode
 import com.creatorlog.app.ui.theme.DesignSystem
+import com.creatorlog.app.ui.theme.referencePalette
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -36,6 +39,8 @@ fun PromotionsScreen(
     onBack: () -> Unit,
     snackbarHostState: SnackbarHostState
 ) {
+    val dashboardStats by viewModel.statsState.collectAsState()
+    val palette = referencePalette
     val promotions by viewModel.searchedPromotions.collectAsState()
     val searchQuery by viewModel.promotionSearchQuery.collectAsState()
     val viewMode by viewModel.promotionViewMode.collectAsState()
@@ -56,30 +61,11 @@ fun PromotionsScreen(
         }
     }
 
-    Scaffold(
-        contentWindowInsets = WindowInsets.safeDrawing,
-        topBar = {
-            TopAppBar(
-                title = { Text("Promotions", style = MaterialTheme.typography.titleLarge) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", modifier = Modifier.size(DesignSystem.IconSizeMedium))
-                    }
-                }
-            )
-        },
-        floatingActionButton = {
-            CreatorLogFAB(
-                onClick = { onNavigateToAddEdit(null) },
-                contentDescription = "Add Promotion",
-                modifier = Modifier
-                    .navigationBarsPadding()
-                    .padding(bottom = 116.dp)
-                    .testTag("add_promotion_fab")
-            )
-        }
-    ) { padding ->
-        Column(modifier = Modifier.fillMaxSize().padding(padding).navigationBarsPadding()) {
+    val overview: @Composable () -> Unit = {
+        Column(verticalArrangement = Arrangement.spacedBy(DesignSystem.SpacingSmall)) {
+            dashboardStats?.let { stats ->
+                PromotionsFinancialSummary(stats.promotionStats, Modifier.padding(horizontal = DesignSystem.ScreenPadding))
+            }
             // Search Bar
             Box(modifier = Modifier.padding(DesignSystem.ScreenPadding)) {
                 UnifiedSearchToolbar(
@@ -126,53 +112,107 @@ fun PromotionsScreen(
                 }
             }
 
+        }
+    }
+
+    MaterialTheme(colorScheme = MaterialTheme.colorScheme.copy(
+        primary = palette.accent, onPrimary = palette.background,
+        primaryContainer = palette.soft, onPrimaryContainer = palette.ink,
+        background = palette.background, onBackground = palette.ink,
+        surface = palette.surface, onSurface = palette.ink,
+        surfaceVariant = palette.soft, onSurfaceVariant = palette.secondary,
+        outline = palette.secondary, outlineVariant = palette.soft
+    )) {
+    Scaffold(
+        contentWindowInsets = WindowInsets.safeDrawing,
+        containerColor = palette.background,
+        topBar = {
+            Column(Modifier.statusBarsPadding()) {
+                LandscapeBackdrop(Modifier.fillMaxWidth().height(40.dp))
+                TopAppBar(
+                    windowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal),
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = palette.background),
+                    title = { Text("Promotions", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) },
+                    navigationIcon = {
+                        IconButton(onClick = onBack) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", modifier = Modifier.size(DesignSystem.IconSizeMedium))
+                        }
+                    },
+                    actions = {
+                        FilledIconButton(
+                            onClick = { onNavigateToAddEdit(null) },
+                            modifier = Modifier.padding(end = DesignSystem.SpacingSmall).size(48.dp).testTag("add_promotion_fab"),
+                            shape = androidx.compose.foundation.shape.CircleShape
+                        ) {
+                            Icon(Icons.Default.Add, contentDescription = "Add Promotion")
+                        }
+                    }
+                )
+            }
+        }
+    ) { padding ->
+        Column(modifier = Modifier.fillMaxSize().padding(padding).navigationBarsPadding()) {
+
             if (filteredPromotions.isEmpty()) {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 116.dp)) {
+                    item(key = "promotion_overview") { overview() }
+                    item(key = "promotion_empty") {
+                Box(modifier = Modifier.fillMaxWidth().heightIn(min = 180.dp).padding(DesignSystem.ScreenPadding), contentAlignment = Alignment.Center) {
                     Text(
                         text = if (searchQuery.isBlank() && statusFilter == PromotionFilter.ALL) "No promotions recorded yet" else "No matches found",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
+                    }
+                }
             } else {
                 if (viewMode == ViewMode.LIST) {
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(
-                            start = DesignSystem.ScreenPadding, 
+                            start = 0.dp, 
                             top = 0.dp, 
-                            end = DesignSystem.ScreenPadding, 
+                            end = 0.dp, 
                             bottom = 116.dp
                         ),
                         verticalArrangement = Arrangement.spacedBy(DesignSystem.CardSpacing)
                     ) {
+                        item(key = "promotion_overview") { overview() }
                         items(filteredPromotions, key = { it.id }, contentType = { "promotion_item" }) { promo ->
+                            Box(Modifier.padding(horizontal = DesignSystem.ScreenPadding)) {
                             PromotionItem(
+                                referenceStyle = true,
                                 promotion = promo,
                                 onClick = { onNavigateToAddEdit(promo) },
                                 onDelete = { promotionToDelete = promo }
                             )
+                            }
                         }
                     }
                 } else {
                     LazyVerticalGrid(
-                        columns = GridCells.Fixed(2),
+                        columns = GridCells.Adaptive(152.dp * LocalDensity.current.fontScale),
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(
-                            start = DesignSystem.ScreenPadding, 
+                            start = 0.dp, 
                             top = 0.dp, 
-                            end = DesignSystem.ScreenPadding, 
+                            end = 0.dp, 
                             bottom = 116.dp
                         ),
                         horizontalArrangement = Arrangement.spacedBy(DesignSystem.CardSpacing),
                         verticalArrangement = Arrangement.spacedBy(DesignSystem.CardSpacing)
                     ) {
+                        item(key = "promotion_overview", span = { GridItemSpan(maxLineSpan) }) { overview() }
                         items(filteredPromotions, key = { it.id }, contentType = { "promotion_grid_item" }) { promo ->
+                            Box(Modifier.padding(horizontal = DesignSystem.SpacingSmall)) {
                             PromotionGridItem(
+                                referenceStyle = true,
                                 promotion = promo,
                                 onClick = { onNavigateToAddEdit(promo) },
                                 onDelete = { promotionToDelete = promo }
                             )
+                            }
                         }
                     }
                 }
@@ -211,5 +251,6 @@ fun PromotionsScreen(
                 TextButton(onClick = { promotionToDelete = null }) { Text("Cancel") }
             }
         )
+    }
     }
 }

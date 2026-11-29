@@ -1,6 +1,6 @@
 package com.creatorlog.app.ui.screens
 
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -12,15 +12,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.creatorlog.app.data.model.Reminder
 import com.creatorlog.app.data.model.RepeatType
 import com.creatorlog.app.ui.theme.DesignSystem
 import java.text.SimpleDateFormat
 import java.util.*
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun ReminderEditDialog(
     reminder: Reminder?,
@@ -46,10 +49,13 @@ fun ReminderEditDialog(
 
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
 
-    Dialog(onDismissRequest = onDismiss) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(decorFitsSystemWindows = false)
+    ) {
         Card(
             shape = RoundedCornerShape(DesignSystem.CornerRadiusLarge),
-            modifier = Modifier.fillMaxWidth().padding(DesignSystem.SpacingMedium),
+            modifier = Modifier.fillMaxWidth().systemBarsPadding().imePadding().padding(DesignSystem.SpacingMedium),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
             border = androidx.compose.foundation.BorderStroke(DesignSystem.BorderThickness, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
         ) {
@@ -60,92 +66,102 @@ fun ReminderEditDialog(
                 Text(
                     text = if (reminder == null) "Add Reminder" else "Edit Reminder",
                     style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.semantics { heading() }
                 )
 
-                OutlinedTextField(
-                    value = title,
-                    onValueChange = { title = it },
-                    label = { Text("Title") },
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(DesignSystem.CornerRadiusSmall),
-                    textStyle = MaterialTheme.typography.bodyLarge
-                )
-
-                OutlinedTextField(
-                    value = note,
-                    onValueChange = { note = it },
-                    label = { Text("Note (Optional)") },
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(DesignSystem.CornerRadiusSmall),
-                    minLines = 2,
-                    textStyle = MaterialTheme.typography.bodyMedium
-                )
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                // Keep actions visible while the form scrolls in the available dialog height.
+                Column(
+                    modifier = Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(DesignSystem.SpacingMedium)
                 ) {
-                    Column {
-                        Text("Reminder Time", style = MaterialTheme.typography.labelLarge)
-                        Text(
-                            text = if (hasTime) {
-                                val c = Calendar.getInstance()
-                                c.set(Calendar.HOUR_OF_DAY, selectedHour)
-                                c.set(Calendar.MINUTE, selectedMinute)
-                                SimpleDateFormat("hh:mm a", Locale.getDefault()).format(c.time)
-                            } else "Not set",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                    }
-                    Row {
-                        if (hasTime) {
-                            IconButton(onClick = { hasTime = false }) {
-                                Icon(Icons.Default.Close, contentDescription = "Clear Time", modifier = Modifier.size(DesignSystem.IconSizeSmall))
-                            }
-                        }
-                        Button(onClick = { showTimePicker = true }, shape = RoundedCornerShape(DesignSystem.CornerRadiusSmall)) {
-                            Text(if (hasTime) "Change" else "Set Time", style = MaterialTheme.typography.labelLarge)
-                        }
-                    }
-                }
+                    OutlinedTextField(
+                        value = title,
+                        onValueChange = { title = it },
+                        label = { Text("Title") },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(DesignSystem.CornerRadiusSmall),
+                        textStyle = MaterialTheme.typography.bodyLarge
+                    )
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("Enable Notifications", style = MaterialTheme.typography.labelLarge)
-                    Switch(checked = notificationsEnabled, onCheckedChange = { notificationsEnabled = it })
-                }
+                    OutlinedTextField(
+                        value = note,
+                        onValueChange = { note = it },
+                        label = { Text("Note") },
+                        supportingText = { Text("Optional") },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(DesignSystem.CornerRadiusSmall),
+                        minLines = 2,
+                        textStyle = MaterialTheme.typography.bodyMedium
+                    )
 
-                // Repeat Section
-                Column(verticalArrangement = Arrangement.spacedBy(DesignSystem.SpacingSmall)) {
-                    Text("Repeat", style = MaterialTheme.typography.labelLarge)
-                    Row(
-                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(DesignSystem.SpacingSmall)
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(DesignSystem.SpacingMedium),
+                        verticalArrangement = Arrangement.spacedBy(DesignSystem.SpacingSmall)
                     ) {
-                        RepeatType.entries.forEach { type ->
-                            FilterChip(
-                                selected = repeatType == type,
-                                onClick = { repeatType = type },
-                                label = { Text(type.name.lowercase().replaceFirstChar { it.uppercase() }) },
-                                shape = RoundedCornerShape(DesignSystem.CornerRadiusChip)
+                        Column {
+                            Text("Reminder Time", style = MaterialTheme.typography.labelLarge)
+                            Text(
+                                text = if (hasTime) {
+                                    val c = Calendar.getInstance()
+                                    c.set(Calendar.HOUR_OF_DAY, selectedHour)
+                                    c.set(Calendar.MINUTE, selectedMinute)
+                                    SimpleDateFormat("hh:mm a", Locale.getDefault()).format(c.time)
+                                } else "Not set",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.primary
                             )
                         }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (hasTime) {
+                                IconButton(onClick = { hasTime = false }, modifier = Modifier.size(DesignSystem.MinimumTouchTarget)) {
+                                    Icon(Icons.Default.Close, contentDescription = "Clear Time", modifier = Modifier.size(DesignSystem.IconSizeSmall))
+                                }
+                            }
+                            OutlinedButton(onClick = { showTimePicker = true }, modifier = Modifier.heightIn(min = DesignSystem.MinimumTouchTarget), shape = RoundedCornerShape(DesignSystem.CornerRadiusSmall)) {
+                                Text(if (hasTime) "Change" else "Set Time", style = MaterialTheme.typography.labelLarge)
+                            }
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Enable Notifications", style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f).padding(end = DesignSystem.SpacingSmall))
+                        Switch(checked = notificationsEnabled, onCheckedChange = { notificationsEnabled = it },
+                            modifier = Modifier.heightIn(min = DesignSystem.MinimumTouchTarget).semantics { contentDescription = "Enable Notifications" })
+                    }
+
+                    // Repeat Section
+                    Column(verticalArrangement = Arrangement.spacedBy(DesignSystem.SpacingSmall)) {
+                        Text("Repeat", style = MaterialTheme.typography.labelLarge)
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(DesignSystem.SpacingSmall),
+                            verticalArrangement = Arrangement.spacedBy(DesignSystem.SpacingTiny)
+                        ) {
+                            RepeatType.entries.forEach { type ->
+                                FilterChip(
+                                    selected = repeatType == type,
+                                    modifier = Modifier.heightIn(min = DesignSystem.MinimumTouchTarget),
+                                    onClick = { repeatType = type },
+                                    label = { Text(type.name.lowercase().replaceFirstChar { it.uppercase() }) },
+                                    shape = RoundedCornerShape(DesignSystem.CornerRadiusChip)
+                                )
+                            }
+                        }
                     }
                 }
 
-                Row(
+                FlowRow(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End,
-                    verticalAlignment = Alignment.CenterVertically
+                    horizontalArrangement = Arrangement.spacedBy(DesignSystem.SpacingSmall, Alignment.End),
+                    verticalArrangement = Arrangement.spacedBy(DesignSystem.SpacingSmall)
                 ) {
-                    TextButton(onClick = onDismiss) { Text("Cancel", style = MaterialTheme.typography.labelLarge) }
-                    Spacer(modifier = Modifier.width(DesignSystem.SpacingSmall))
+                    TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = DesignSystem.MinimumTouchTarget)) { Text("Cancel", style = MaterialTheme.typography.labelLarge) }
                     Button(
                         onClick = {
                             haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
@@ -155,6 +171,7 @@ fun ReminderEditDialog(
                             onSave(title, note, timeMillis, notificationsEnabled, repeatType)
                         },
                         enabled = title.isNotBlank(),
+                        modifier = Modifier.heightIn(min = DesignSystem.MinimumTouchTarget),
                         shape = RoundedCornerShape(DesignSystem.CornerRadiusSmall)
                     ) {
                         Text("Save", style = MaterialTheme.typography.labelLarge)

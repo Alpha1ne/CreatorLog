@@ -12,6 +12,7 @@ An Android app built to help an Instagram music page (Voice Of Melody) track its
 - **Promotions Tracker** — track paid promotions/sponsorships: client, amount, payment status, payment date, and monthly earnings insights
 - **Reminders** — schedule notifications for upcoming posts
 - **Backup & Restore** — export/import data as JSON or CSV via clipboard, so nothing is lost if the app is reinstalled
+- **Automatic Daily Backup** — optional once-a-day backup saved on the device (keeps the last 7), restorable from Settings
 - **Light / Dark / System theme** support
 
 ## Tech Stack
@@ -22,6 +23,24 @@ An Android app built to help an Instagram music page (Voice Of Melody) track its
 - Material 3
 
 ## What's New
+
+**v1.8.0**
+- Added **Automatic daily backup** — turn it on in Settings > Backup & Restore and CreatorLog saves a backup on your device once a day, keeping the last 7
+- Added **Restore from automatic backup** — pick any saved backup from a list and restore it from the same screen
+
+**v1.7.1**
+- Restoring a backup now keeps promotions with a zero amount
+- Restoring the same backup again no longer creates duplicate ideas, reminders, or promotions
+- CSV import now handles notes that span multiple lines
+- More reliable reminder handling in the background and after a phone restart
+- Monthly and yearly repeating reminders no longer drift to the wrong day
+- Date pickers for songs and promotions no longer shift the date by one day in some time zones
+- Reminder notifications now use a proper white bell icon
+- A reminder alarm that fails to schedule no longer undoes a restore
+- Clearer error message when a CSV file can't be read
+- Fixed a milestone progress glitch at exactly 100 active days
+- Reminders without a set time now default to 9:00 AM; the exact-alarm permission is no longer needed
+- Smaller app size through code shrinking, and unused libraries removed (the app still needs no internet permission)
 
 **v1.7.0**
 - Backup & Restore exports (JSON and all CSV formats) now run in the background instead of on the main thread, keeping the UI responsive during large exports
@@ -94,8 +113,7 @@ Being upfront about this: it's a practical, functional app rather than a from-sc
 1. Open Android Studio
 2. Select **Open** and choose the directory containing this project
 3. Allow Android Studio to fix any incompatibilities as it imports the project
-4. Create a file named `.env` in the project directory and set `GEMINI_API_KEY` in that file to your Gemini API key (see `.env.example` for reference)
-5. Run the app on an emulator or physical device
+4. Run the app on an emulator or physical device
 
 ## Screenshots
 

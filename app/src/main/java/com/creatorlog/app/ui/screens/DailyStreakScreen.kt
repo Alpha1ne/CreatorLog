@@ -36,6 +36,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -53,7 +56,20 @@ import java.io.File
 import java.text.SimpleDateFormat
 import java.util.*
 
-@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun StreakReferenceTheme(content: @Composable () -> Unit) {
+    val palette = referencePalette
+    MaterialTheme(colorScheme = MaterialTheme.colorScheme.copy(
+        primary = palette.accent, onPrimary = palette.background,
+        primaryContainer = palette.soft, onPrimaryContainer = palette.ink,
+        background = palette.background, onBackground = palette.ink,
+        surface = palette.surface, onSurface = palette.ink,
+        surfaceVariant = palette.soft, onSurfaceVariant = palette.secondary,
+        outline = palette.secondary, outlineVariant = palette.edge
+    ), content = content)
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun DailyStreakScreen(
     viewModel: TrackerViewModel,
@@ -61,13 +77,16 @@ fun DailyStreakScreen(
 ) {
     val stats by viewModel.statsState.collectAsState()
 
+    StreakReferenceTheme {
     Scaffold(
+        containerColor = referencePalette.background,
         contentWindowInsets = WindowInsets.safeDrawing,
         topBar = {
             TopAppBar(
-                title = { Text("Daily Streak", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = referencePalette.background),
+                title = { Text("Daily Streak", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold) },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
+                    IconButton(onClick = onBack, modifier = Modifier.size(DesignSystem.MinimumTouchTarget)) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", modifier = Modifier.size(DesignSystem.IconSizeMedium))
                     }
                 }
@@ -123,6 +142,7 @@ fun DailyStreakScreen(
             Spacer(modifier = Modifier.height(116.dp))
         }
     }
+    }
 }
 
 fun normalizeUsername(input: String): String {
@@ -168,95 +188,99 @@ fun CreatorProfileSection() {
         onClick = { showEditDialog = true },
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(DesignSystem.CornerRadiusLarge),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(DesignSystem.BorderThickness, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+        colors = CardDefaults.cardColors(containerColor = referencePalette.surface),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+        border = BorderStroke(DesignSystem.BorderThickness, referencePalette.edge)
     ) {
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(DesignSystem.SpacingSmall)
         ) {
-            // Circular 48.dp DP Container
-            Box(
-                modifier = Modifier
-                    .size(48.dp)
-                    .clip(CircleShape)
-                    .border(
-                        width = 2.dp,
-                        brush = Brush.linearGradient(listOf(PrimaryBlue, SecondaryPurple)),
-                        shape = CircleShape
-                    ),
-                contentAlignment = Alignment.Center
-            ) {
-                if (profileBitmap != null) {
-                    Image(
-                        bitmap = profileBitmap!!,
-                        contentDescription = "Profile Picture",
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .clip(CircleShape)
-                    )
-                } else {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.1f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Person,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(26.dp)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                // Circular 48.dp DP Container
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .border(
+                            width = 2.dp,
+                            color = referencePalette.edge,
+                            shape = CircleShape
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (profileBitmap != null) {
+                        Image(
+                            bitmap = profileBitmap!!,
+                            contentDescription = "Profile Picture",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .clip(CircleShape)
                         )
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(referencePalette.accent.copy(alpha = 0.1f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Person,
+                                contentDescription = null,
+                                tint = referencePalette.accent,
+                                modifier = Modifier.size(26.dp)
+                            )
+                        }
                     }
                 }
-            }
 
-            // Username and Subtitle
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = formattedUsername,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = "Instagram Creator",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
+                // Username and Subtitle
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = formattedUsername,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = referencePalette.ink,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = "Instagram Creator",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = referencePalette.secondary
+                    )
+                }
 
-            // Open Instagram App Shortcut Button
-            IconButton(
-                onClick = { openInstagramApp(context) },
-                modifier = Modifier.size(36.dp)
-            ) {
-                Icon(
-                    painter = painterResource(id = R.drawable.ic_instagram),
-                    contentDescription = "Open Instagram",
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(22.dp)
-                )
             }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                // Open Instagram App Shortcut Button
+                IconButton(
+                    onClick = { openInstagramApp(context) },
+                    modifier = Modifier.size(DesignSystem.MinimumTouchTarget)
+                ) {
+                    Icon(
+                        painter = painterResource(id = R.drawable.ic_instagram),
+                        contentDescription = "Open Instagram",
+                        tint = referencePalette.accent,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
 
-            // Edit Profile Button
-            IconButton(
-                onClick = { showEditDialog = true },
-                modifier = Modifier.size(36.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Edit,
-                    contentDescription = "Edit Profile",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                    modifier = Modifier.size(20.dp)
-                )
+                // Edit Profile Button
+                IconButton(
+                    onClick = { showEditDialog = true },
+                    modifier = Modifier.size(DesignSystem.MinimumTouchTarget)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Edit,
+                        contentDescription = "Edit Profile",
+                        tint = referencePalette.secondary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
             }
         }
     }
@@ -286,7 +310,7 @@ fun CreatorProfileSection() {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun EditProfileDialog(
     currentUsername: String,
@@ -306,32 +330,37 @@ fun EditProfileDialog(
         }
     }
 
+    StreakReferenceTheme {
     AlertDialog(
+        containerColor = referencePalette.surface,
+        tonalElevation = 0.dp,
         onDismissRequest = onDismiss,
+        properties = DialogProperties(decorFitsSystemWindows = false),
+        modifier = Modifier.systemBarsPadding().imePadding(),
         shape = RoundedCornerShape(DesignSystem.CornerRadiusLarge),
         title = {
             Text(
                 text = "Edit Creator Profile",
                 style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.SemiBold
             )
         },
         text = {
             Column(
                 verticalArrangement = Arrangement.spacedBy(16.dp),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
             ) {
                 Text(
                     text = "Profile Picture",
                     style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary
+                    fontWeight = FontWeight.SemiBold,
+                    color = referencePalette.accent
                 )
 
-                Row(
+                FlowRow(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     OutlinedButton(
                         onClick = {
@@ -339,8 +368,8 @@ fun EditProfileDialog(
                                 PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                             )
                         },
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(DesignSystem.CornerRadiusSmall)
+                        modifier = Modifier.heightIn(min = DesignSystem.MinimumTouchTarget),
+                        shape = RoundedCornerShape(16.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Default.AddPhotoAlternate,
@@ -354,7 +383,8 @@ fun EditProfileDialog(
                     if (hasDpImage) {
                         OutlinedButton(
                             onClick = onRemoveImage,
-                            shape = RoundedCornerShape(DesignSystem.CornerRadiusSmall),
+                            modifier = Modifier.heightIn(min = DesignSystem.MinimumTouchTarget),
+                            shape = RoundedCornerShape(16.dp),
                             colors = ButtonDefaults.outlinedButtonColors(
                                 contentColor = MaterialTheme.colorScheme.error
                             ),
@@ -362,20 +392,20 @@ fun EditProfileDialog(
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Delete,
-                                contentDescription = null,
+                                contentDescription = "Remove Profile Picture",
                                 modifier = Modifier.size(18.dp)
                             )
                         }
                     }
                 }
 
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+                HorizontalDivider(color = referencePalette.edge.copy(alpha = 0.3f))
 
                 Text(
                     text = "Instagram Username",
                     style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary
+                    fontWeight = FontWeight.SemiBold,
+                    color = referencePalette.accent
                 )
 
                 OutlinedTextField(
@@ -385,24 +415,26 @@ fun EditProfileDialog(
                     placeholder = { Text("e.g. mycreatorpage") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(DesignSystem.CornerRadiusSmall)
+                    shape = RoundedCornerShape(16.dp)
                 )
             }
         },
         confirmButton = {
             Button(
                 onClick = { onSaveUsername(usernameInput) },
-                shape = RoundedCornerShape(DesignSystem.CornerRadiusSmall)
+                modifier = Modifier.heightIn(min = DesignSystem.MinimumTouchTarget),
+                shape = RoundedCornerShape(16.dp)
             ) {
                 Text("Save")
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = DesignSystem.MinimumTouchTarget)) {
                 Text("Cancel")
             }
         }
     )
+    }
 }
 
 private fun saveProfileDpImage(context: Context, uri: Uri): Boolean {
@@ -484,73 +516,41 @@ private fun removeProfileDpImage(context: Context) {
 
 @Composable
 fun StreakHeroSection(streak: Int) {
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        Box(
-            modifier = Modifier
-                .size(100.dp)
-                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.1f), CircleShape),
-            contentAlignment = Alignment.Center
-        ) {
-            // CreatorLog-themed Blue -> Purple Flame
-            Icon(
-                imageVector = Icons.Default.Whatshot,
-                contentDescription = null,
-                modifier = Modifier
-                    .size(56.dp)
-                    .graphicsLayer(alpha = 0.99f)
-                    .drawWithCache {
-                        onDrawWithContent {
-                            drawContent()
-                            drawRect(
-                                brush = Brush.verticalGradient(
-                                    colors = listOf(PrimaryBlue, SecondaryPurple)
-                                ),
-                                blendMode = BlendMode.SrcIn
-                            )
-                        }
-                    },
-                tint = MaterialTheme.colorScheme.primary
-            )
-        }
-        
-        Text(
-            text = "$streak Day Streak",
-            style = MaterialTheme.typography.headlineLarge,
-            fontWeight = FontWeight.Black,
-            color = MaterialTheme.colorScheme.onBackground
-        )
-        
-        Text(
-            text = "Keep the streak alive!",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
+    Surface(shape = RoundedCornerShape(24.dp), color = referencePalette.soft, contentColor = referencePalette.ink) {
+    Column(Modifier.fillMaxWidth().padding(20.dp).semantics(mergeDescendants = true) {},
+        verticalArrangement = Arrangement.spacedBy(DesignSystem.SpacingSmall)) {
+        Text("Current streak", style = MaterialTheme.typography.labelLarge,
+            color = referencePalette.secondary)
+        Text("$streak Day Streak", style = MaterialTheme.typography.headlineLarge,
+            fontWeight = FontWeight.SemiBold, color = referencePalette.ink)
+        Text("Keep the streak alive!", style = MaterialTheme.typography.bodyMedium,
+            color = referencePalette.secondary)
+    }
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun WeeklyActivitySection(weeklyData: List<StreakDayActivity>) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(DesignSystem.CornerRadiusLarge),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(DesignSystem.BorderThickness, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+        colors = CardDefaults.cardColors(containerColor = referencePalette.surface),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+        border = BorderStroke(DesignSystem.BorderThickness, referencePalette.edge)
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Text(
                 text = "Weekly Activity",
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = referencePalette.accent
             )
             
-            Row(
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.spacedBy(DesignSystem.SpacingSmall),
+                verticalArrangement = Arrangement.spacedBy(DesignSystem.SpacingMedium)
             ) {
                 weeklyData.forEach { day ->
                     WeeklyDayItem(day)
@@ -566,13 +566,17 @@ fun WeeklyDayItem(day: StreakDayActivity) {
     val dateStr = sdf.format(Date(day.date))
     
     Column(
+        modifier = Modifier.widthIn(min = 32.dp).clearAndSetSemantics {
+            contentDescription = SimpleDateFormat("EEEE, d MMMM yyyy", Locale.getDefault()).format(Date(day.date)) +
+                (if (day.isToday) ", Today" else "") + (if (day.isActive) ", Active" else ", Inactive")
+        },
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Text(
             text = day.dayName,
             style = MaterialTheme.typography.labelSmall,
-            color = if (day.isToday) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+            color = if (day.isToday) referencePalette.accent else referencePalette.secondary
         )
         
         Box(
@@ -581,19 +585,19 @@ fun WeeklyDayItem(day: StreakDayActivity) {
                 .clip(CircleShape)
                 .background(
                     when {
-                        day.isActive -> MaterialTheme.colorScheme.primary
-                        day.isToday -> MaterialTheme.colorScheme.primary.copy(alpha = 0.1f)
-                        else -> MaterialTheme.colorScheme.surfaceVariant
+                        day.isActive -> referencePalette.accent
+                        day.isToday -> referencePalette.accent.copy(alpha = 0.1f)
+                        else -> referencePalette.soft
                     }
                 )
                 .then(
-                    if (day.isToday && !day.isActive) Modifier.border(1.dp, MaterialTheme.colorScheme.primary, CircleShape)
+                    if (day.isToday && !day.isActive) Modifier.border(1.dp, referencePalette.accent, CircleShape)
                     else Modifier
                 ),
             contentAlignment = Alignment.Center
         ) {
             if (day.isActive) {
-                Icon(Icons.Default.Check, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(16.dp))
+                Icon(Icons.Default.Check, contentDescription = null, tint = referencePalette.background, modifier = Modifier.size(16.dp))
             } else if (day.isToday) {
                 Text(text = "⭐", fontSize = 14.sp)
             }
@@ -603,7 +607,7 @@ fun WeeklyDayItem(day: StreakDayActivity) {
             text = dateStr,
             style = MaterialTheme.typography.labelSmall,
             fontWeight = if (day.isToday) FontWeight.Bold else FontWeight.Normal,
-            color = if (day.isToday) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+            color = if (day.isToday) referencePalette.accent else referencePalette.secondary
         )
     }
 }
@@ -614,13 +618,13 @@ fun TodayStatusSection(isActiveToday: Boolean) {
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(DesignSystem.CornerRadiusLarge),
         colors = CardDefaults.cardColors(
-            containerColor = if (isActiveToday) MaterialTheme.colorScheme.primary.copy(alpha = 0.05f) 
-                             else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
+            containerColor = if (isActiveToday) referencePalette.accent.copy(alpha = 0.05f) 
+                             else referencePalette.soft.copy(alpha = 0.3f)
         ),
         border = BorderStroke(
             DesignSystem.BorderThickness, 
-            if (isActiveToday) MaterialTheme.colorScheme.primary.copy(alpha = 0.2f) 
-            else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+            if (isActiveToday) referencePalette.accent.copy(alpha = 0.2f) 
+            else referencePalette.edge
         )
     ) {
         Row(
@@ -631,32 +635,33 @@ fun TodayStatusSection(isActiveToday: Boolean) {
             Icon(
                 imageVector = if (isActiveToday) Icons.Default.CheckCircle else Icons.Default.Info,
                 contentDescription = null,
-                tint = if (isActiveToday) StatusPosted else MaterialTheme.colorScheme.primary
+                tint = referencePalette.accent
             )
             Text(
                 text = if (isActiveToday) "✓ Active Today" else "○ No Activity Today",
                 style = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.Bold,
-                color = if (isActiveToday) StatusPosted else MaterialTheme.colorScheme.onSurface
+                fontWeight = FontWeight.SemiBold,
+                color = referencePalette.ink
             )
         }
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun MilestoneProgressSection(currentDays: Int, nextMilestone: Int, progress: Float) {
     Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Bottom) {
+        FlowRow(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
                 text = "Next Milestone",
                 style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.SemiBold
             )
             Text(
                 text = "$currentDays / $nextMilestone Days",
                 style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.primary,
-                fontWeight = FontWeight.Bold
+                color = referencePalette.accent,
+                fontWeight = FontWeight.SemiBold
             )
         }
         
@@ -666,54 +671,33 @@ fun MilestoneProgressSection(currentDays: Int, nextMilestone: Int, progress: Flo
                 .fillMaxWidth()
                 .height(10.dp)
                 .clip(RoundedCornerShape(5.dp)),
-            color = MaterialTheme.colorScheme.primary,
-            trackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.1f)
+            color = referencePalette.accent,
+            trackColor = referencePalette.accent.copy(alpha = 0.1f)
         )
         
         Text(
             text = "${nextMilestone - currentDays} days to go",
             style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            color = referencePalette.secondary
         )
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun MilestoneBadgesSection(achievedMilestones: Map<Int, Long>) {
     val milestones = listOf(7, 14, 30, 50, 100)
-    
-    Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Text(
-            text = "Milestones",
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold
-        )
-        
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            milestones.take(3).forEach { milestone ->
-                MilestoneBadgeItem(
-                    milestone = milestone,
-                    isAchieved = achievedMilestones.containsKey(milestone),
-                    achievementDate = achievedMilestones[milestone],
-                    modifier = Modifier.weight(1f)
-                )
-            }
-        }
-        
-        Row(
-            modifier = Modifier.fillMaxWidth(0.66f),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            milestones.drop(3).forEach { milestone ->
-                MilestoneBadgeItem(
-                    milestone = milestone,
-                    isAchieved = achievedMilestones.containsKey(milestone),
-                    achievementDate = achievedMilestones[milestone],
-                    modifier = Modifier.weight(1f)
-                )
+    val fontScale = LocalDensity.current.fontScale
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Text("Milestones", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val columns = ((maxWidth + 12.dp) / (144.dp * fontScale + 12.dp)).toInt().coerceIn(1, 3)
+            val itemWidth = (maxWidth - 12.dp * (columns - 1)) / columns
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                milestones.forEach { milestone ->
+                    MilestoneBadgeItem(milestone, achievedMilestones.containsKey(milestone),
+                        achievedMilestones[milestone], Modifier.width(itemWidth))
+                }
             }
         }
     }
@@ -723,15 +707,15 @@ fun MilestoneBadgesSection(achievedMilestones: Map<Int, Long>) {
 fun MilestoneBadgeItem(milestone: Int, isAchieved: Boolean, achievementDate: Long?, modifier: Modifier = Modifier) {
     Card(
         modifier = modifier,
-        shape = RoundedCornerShape(DesignSystem.CornerRadiusMedium),
+        shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(
-            containerColor = if (isAchieved) MaterialTheme.colorScheme.primary.copy(alpha = 0.05f) 
-                             else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
+            containerColor = if (isAchieved) referencePalette.accent.copy(alpha = 0.05f) 
+                             else referencePalette.soft.copy(alpha = 0.3f)
         ),
         border = BorderStroke(
             DesignSystem.BorderThickness, 
-            if (isAchieved) MaterialTheme.colorScheme.primary.copy(alpha = 0.2f) 
-            else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+            if (isAchieved) referencePalette.accent.copy(alpha = 0.2f) 
+            else referencePalette.edge
         )
     ) {
         Column(
@@ -743,8 +727,8 @@ fun MilestoneBadgeItem(milestone: Int, isAchieved: Boolean, achievementDate: Lon
                 modifier = Modifier
                     .size(40.dp)
                     .background(
-                        if (isAchieved) MaterialTheme.colorScheme.primary.copy(alpha = 0.1f) 
-                        else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.1f),
+                        if (isAchieved) referencePalette.accent.copy(alpha = 0.1f) 
+                        else referencePalette.secondary.copy(alpha = 0.1f),
                         CircleShape
                     ),
                 contentAlignment = Alignment.Center
@@ -752,8 +736,8 @@ fun MilestoneBadgeItem(milestone: Int, isAchieved: Boolean, achievementDate: Lon
                 Icon(
                     imageVector = Icons.Default.EmojiEvents,
                     contentDescription = null,
-                    tint = if (isAchieved) MaterialTheme.colorScheme.primary 
-                           else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
+                    tint = if (isAchieved) referencePalette.accent 
+                           else referencePalette.secondary,
                     modifier = Modifier.size(24.dp)
                 )
             }
@@ -761,48 +745,41 @@ fun MilestoneBadgeItem(milestone: Int, isAchieved: Boolean, achievementDate: Lon
             Text(
                 text = "$milestone Days",
                 style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.Bold,
+                fontWeight = FontWeight.SemiBold,
                 textAlign = TextAlign.Center
             )
             
             if (isAchieved && achievementDate != null) {
+                Text("Earned", style = MaterialTheme.typography.labelSmall, color = referencePalette.accent)
                 val sdf = SimpleDateFormat("dd MMM yy", Locale.getDefault())
                 Text(
                     text = sdf.format(Date(achievementDate)),
                     style = MaterialTheme.typography.labelSmall,
-                    fontSize = 8.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+                    color = referencePalette.secondary
                 )
             } else if (!isAchieved) {
                 Text(
                     text = "Locked",
                     style = MaterialTheme.typography.labelSmall,
-                    fontSize = 8.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+                    color = referencePalette.secondary
                 )
             }
         }
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun StreakStatsSection(longestStreak: Int, totalActiveDays: Int) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(DesignSystem.CardSpacing)
-    ) {
-        StatItemCard(
-            label = "Longest Streak",
-            value = "$longestStreak Days",
-            icon = Icons.Default.Timeline,
-            modifier = Modifier.weight(1f)
-        )
-        StatItemCard(
-            label = "Total Active Days",
-            value = "$totalActiveDays Days",
-            icon = Icons.Default.CalendarToday,
-            modifier = Modifier.weight(1f)
-        )
+    val fontScale = LocalDensity.current.fontScale
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val columns = if (maxWidth >= 320.dp * fontScale + DesignSystem.CardSpacing) 2 else 1
+        val itemWidth = (maxWidth - DesignSystem.CardSpacing * (columns - 1)) / columns
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(DesignSystem.CardSpacing),
+            verticalArrangement = Arrangement.spacedBy(DesignSystem.CardSpacing)) {
+            StatItemCard("Longest Streak", "$longestStreak Days", Icons.Default.Timeline, Modifier.width(itemWidth))
+            StatItemCard("Total Active Days", "$totalActiveDays Days", Icons.Default.CalendarToday, Modifier.width(itemWidth))
+        }
     }
 }
 
@@ -811,17 +788,18 @@ fun StatItemCard(label: String, value: String, icon: ImageVector, modifier: Modi
     Card(
         modifier = modifier,
         shape = RoundedCornerShape(DesignSystem.CornerRadiusLarge),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(DesignSystem.BorderThickness, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+        colors = CardDefaults.cardColors(containerColor = referencePalette.surface),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+        border = BorderStroke(DesignSystem.BorderThickness, referencePalette.edge)
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Icon(imageVector = icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(24.dp))
-            Text(text = value, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Black)
-            Text(text = label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Icon(imageVector = icon, contentDescription = null, tint = referencePalette.accent, modifier = Modifier.size(24.dp))
+            Text(text = value, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text(text = label, style = MaterialTheme.typography.bodySmall, color = referencePalette.secondary)
         }
     }
 }
@@ -831,7 +809,7 @@ fun MotivationalSection() {
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(DesignSystem.CornerRadiusLarge),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.1f))
+        colors = CardDefaults.cardColors(containerColor = referencePalette.soft.copy(alpha = 0.1f))
     ) {
         Column(
             modifier = Modifier.padding(20.dp),
@@ -841,15 +819,15 @@ fun MotivationalSection() {
             Text(
                 text = "Consistency is the key to growth.",
                 style = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.Bold,
+                fontWeight = FontWeight.SemiBold,
                 textAlign = TextAlign.Center,
-                color = MaterialTheme.colorScheme.primary
+                color = referencePalette.accent
             )
             Text(
                 text = "Create consistently and keep your streak alive!",
                 style = MaterialTheme.typography.bodySmall,
                 textAlign = TextAlign.Center,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = referencePalette.secondary
             )
         }
     }
