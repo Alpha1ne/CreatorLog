@@ -12,7 +12,7 @@ An Android app built to help an Instagram music page (Voice Of Melody) track its
 - **Promotions Tracker** — track paid promotions/sponsorships: client, amount, payment status, payment date, and monthly earnings insights
 - **Reminders** — schedule notifications for upcoming posts
 - **Backup & Restore** — export/import data as JSON or CSV via clipboard, so nothing is lost if the app is reinstalled
-- **Automatic Daily Backup** — optional once-a-day backup saved on the device (keeps the last 7), restorable from Settings
+- **Automatic Daily Backup** — optional once-a-day backup saved on the device (keeps the last 7), with an optional extra copy in a folder you choose, restorable from Settings
 - **Light / Dark / System theme** support
 
 ## Tech Stack
@@ -23,6 +23,13 @@ An Android app built to help an Instagram music page (Voice Of Melody) track its
 - Material 3
 
 ## What's New
+
+**v1.8.1**
+- New **bottom navigation bar** with a raised circle that follows the active tab
+- New **search bar** for Content Library, Idea Vault and Promotions: search, filter and list/grid view in one slim bar
+- **Promotion Earnings chart** now shows Paid and Pending together in stacked monthly bars, with a smooth animation
+- **Choose your backup folder** — automatic backups can also be copied to a folder you pick (Documents, Google Drive and so on); those copies stay even if the app is uninstalled
+- Tighter header spacing and a soft fade on the Dashboard while scrolling
 
 **v1.8.0**
 - Added **Automatic daily backup** — turn it on in Settings > Backup & Restore and CreatorLog saves a backup on your device once a day, keeping the last 7

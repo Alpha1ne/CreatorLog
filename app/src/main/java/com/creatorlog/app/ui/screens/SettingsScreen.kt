@@ -64,12 +64,12 @@ fun SettingsScreen(
             null
         }
     }
-    val versionName = packageInfo?.versionName ?: "1.8.0"
+    val versionName = packageInfo?.versionName ?: "1.8.1"
     val versionCode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-        packageInfo?.longVersionCode?.toString() ?: "9"
+        packageInfo?.longVersionCode?.toString() ?: "10"
     } else {
         @Suppress("DEPRECATION")
-        packageInfo?.versionCode?.toString() ?: "9"
+        packageInfo?.versionCode?.toString() ?: "10"
     }
 
     var showWhatsNew by remember { mutableStateOf(false) }
@@ -344,7 +344,18 @@ fun WhatsNewDialog(versionName: String, versionCode: String, onDismiss: () -> Un
                 verticalArrangement = Arrangement.spacedBy(DesignSystem.SpacingLarge)
             ) {
                 WhatsNewSection(
-                    title = "NEW IN V1.8.0",
+                    title = "NEW IN V1.8.1",
+                    items = listOf(
+                        "New navigation bar" to "The bottom bar has a fresh look: a raised circle follows the tab you are on.",
+                        "New search bar" to "Search, filter and list/grid view now sit together in one slim bar.",
+                        "Promotion chart" to "Each month now shows Paid and Pending together in one bar, with a smooth animation.",
+                        "Choose your backup folder" to "In Settings > Backup & Restore you can pick a folder for automatic backups. A copy is saved there too, and it stays even if you uninstall the app.",
+                        "Smoother screens" to "Tighter header spacing, and the Dashboard now fades softly as you scroll."
+                    )
+                )
+
+                WhatsNewSection(
+                    title = "PREVIOUSLY IN V1.8.0",
                     items = listOf(
                         "Automatic daily backup" to "Turn it on in Settings > Backup & Restore. CreatorLog saves a backup on your device once a day and keeps the last 7. You can restore any of them from the same screen."
                     )

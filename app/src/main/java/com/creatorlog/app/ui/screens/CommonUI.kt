@@ -36,9 +36,16 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.semantics.SemanticsPropertyReceiver
 import androidx.compose.ui.unit.dp
 import com.creatorlog.app.ui.ViewMode
 import com.creatorlog.app.ui.theme.DesignSystem
+import com.creatorlog.app.ui.theme.referencePalette
+import com.creatorlog.app.ui.theme.ReferencePalette
 
 @Composable
 fun Modifier.workspacePressAnimation() = composed {
@@ -169,29 +176,40 @@ fun UnifiedSearchToolbar(
     modifier: Modifier = Modifier,
     testTag: String = ""
 ) {
-    val fontScale = LocalDensity.current.fontScale
-    BoxWithConstraints(
+    val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val palette = referencePalette
+    val barShape = RoundedCornerShape(26.dp)
+    val sheen = if (dark) 0.30f else 0.13f
+    Box(
         modifier = modifier.fillMaxWidth()
             .then(if (testTag.isNotEmpty()) Modifier.testTag(testTag) else Modifier)
     ) {
-        // Keep the text field usable alongside three full-size controls. Use a second
-        // row on phones or at large font scales instead of shrinking tap targets.
-        if (maxWidth < DesignSystem.SearchToolbarInlineWidth || fontScale > 1.3f) {
-            Column(verticalArrangement = Arrangement.spacedBy(DesignSystem.SpacingTiny)) {
-                SearchField(query, onQueryChange, placeholder, Modifier.fillMaxWidth())
-                SearchActions(
-                    showFiltersPanel, onFilterToggle, viewMode, onViewModeToggle,
-                    Modifier.align(Alignment.End)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 52.dp)
+                .shadow(if (dark) 6.dp else 4.dp, barShape, clip = false)
+                .background(palette.surface, barShape)
+                .background(
+                    Brush.horizontalGradient(listOf(Color.Transparent, palette.accent.copy(alpha = sheen), Color.Transparent)),
+                    barShape
                 )
-            }
-        } else {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(DesignSystem.SpacingSmall)
-            ) {
-                SearchField(query, onQueryChange, placeholder, Modifier.weight(1f))
-                SearchActions(showFiltersPanel, onFilterToggle, viewMode, onViewModeToggle)
-            }
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            Color.White.copy(alpha = if (dark) 0.09f else 0.55f),
+                            Color.White.copy(alpha = if (dark) 0.02f else 0.10f)
+                        )
+                    ),
+                    barShape
+                )
+                .border(1.dp, if (dark) Color.White.copy(alpha = 0.20f) else palette.ink.copy(alpha = 0.14f), barShape)
+                .padding(horizontal = 6.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            SearchField(query, onQueryChange, placeholder, dark, palette, Modifier.weight(1f))
+            SearchActions(showFiltersPanel, onFilterToggle, viewMode, onViewModeToggle, dark, palette)
         }
     }
 }
@@ -201,28 +219,32 @@ private fun SearchField(
     query: String,
     onQueryChange: (String) -> Unit,
     placeholder: String,
+    dark: Boolean,
+    palette: ReferencePalette,
     modifier: Modifier = Modifier
 ) {
     var focused by remember { mutableStateOf(false) }
+    val idleBorder = if (dark) Color.White.copy(alpha = 0.24f) else palette.ink.copy(alpha = 0.18f)
     val borderColor by animateColorAsState(
-        targetValue = if (focused) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+        targetValue = if (focused) palette.accent else idleBorder,
         animationSpec = tween(DesignSystem.AnimationDurationShort),
         label = "search_focus"
     )
+    val hint = palette.ink.copy(alpha = 0.55f)
     Surface(
-        modifier = modifier.heightIn(min = DesignSystem.MinimumTouchTarget),
-        shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surface,
+        modifier = modifier.heightIn(min = 40.dp),
+        shape = RoundedCornerShape(20.dp),
+        color = if (dark) Color.White.copy(alpha = 0.07f) else Color.White.copy(alpha = 0.75f),
         border = BorderStroke(DesignSystem.BorderThickness, borderColor)
     ) {
         Row(
-            modifier = Modifier.padding(start = DesignSystem.SpacingNormal),
+            modifier = Modifier.padding(start = 11.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
                 Icons.Default.Search,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                tint = palette.ink.copy(alpha = 0.85f),
                 modifier = Modifier.size(DesignSystem.IconSizeSmall)
             )
             Spacer(Modifier.width(DesignSystem.SpacingSmall))
@@ -230,19 +252,19 @@ private fun SearchField(
                 value = query,
                 onValueChange = onQueryChange,
                 singleLine = true,
-                textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface),
-                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                textStyle = MaterialTheme.typography.bodyMedium.copy(color = palette.ink),
+                cursorBrush = SolidColor(palette.accent),
                 modifier = Modifier.weight(1f)
                     .onFocusChanged { focused = it.isFocused }
                     .semantics { contentDescription = placeholder }
-                    .padding(vertical = DesignSystem.SpacingNormal),
+                    .padding(vertical = 8.dp),
                 decorationBox = { innerTextField ->
                     Box(contentAlignment = Alignment.CenterStart) {
                         if (query.isEmpty()) {
                             Text(
                                 placeholder,
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = hint,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -252,11 +274,8 @@ private fun SearchField(
                 }
             )
             if (query.isNotEmpty()) {
-                IconButton(
-                    onClick = { onQueryChange("") },
-                    modifier = Modifier.size(DesignSystem.MinimumTouchTarget)
-                ) {
-                    Icon(Icons.Default.Clear, contentDescription = "Clear", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                IconButton(onClick = { onQueryChange("") }, modifier = Modifier.size(40.dp)) {
+                    Icon(Icons.Default.Clear, contentDescription = "Clear", tint = palette.ink.copy(alpha = 0.85f))
                 }
             } else Spacer(Modifier.width(DesignSystem.SpacingNormal))
         }
@@ -269,65 +288,69 @@ private fun SearchActions(
     onFilterToggle: () -> Unit,
     viewMode: ViewMode,
     onViewModeToggle: (ViewMode) -> Unit,
+    dark: Boolean,
+    palette: ReferencePalette,
     modifier: Modifier = Modifier
 ) {
-    val filterColor by animateColorAsState(
-        targetValue = if (showFiltersPanel) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
-        animationSpec = tween(DesignSystem.AnimationDurationShort),
-        label = "filter_selection"
-    )
     Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
-        IconButton(
-            onClick = onFilterToggle,
-            modifier = Modifier.size(DesignSystem.MinimumTouchTarget)
-                .background(filterColor, MaterialTheme.shapes.small)
-                .semantics { stateDescription = if (showFiltersPanel) "Expanded" else "Collapsed" }
-        ) {
-            Icon(
-                if (showFiltersPanel) Icons.Default.FilterListOff else Icons.Default.FilterList,
-                contentDescription = "Toggle Filters",
-                tint = if (showFiltersPanel) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(DesignSystem.IconSizeMedium)
-            )
-        }
-        Spacer(Modifier.width(DesignSystem.SpacingSmall))
-        Surface(shape = MaterialTheme.shapes.small, color = MaterialTheme.colorScheme.surfaceVariant) {
-            Row {
-                ViewModeIcon(Icons.AutoMirrored.Filled.List, "List view", viewMode == ViewMode.LIST) {
-                    onViewModeToggle(ViewMode.LIST)
-                }
-                ViewModeIcon(Icons.Default.GridView, "Grid view", viewMode == ViewMode.GRID) {
-                    onViewModeToggle(ViewMode.GRID)
-                }
-            }
-        }
+        GlassIconButton(
+            icon = if (showFiltersPanel) Icons.Default.FilterListOff else Icons.Default.FilterList,
+            description = "Toggle Filters",
+            active = showFiltersPanel,
+            dark = dark,
+            palette = palette,
+            semanticsBlock = { stateDescription = if (showFiltersPanel) "Expanded" else "Collapsed" },
+            onClick = onFilterToggle
+        )
+        Box(Modifier.width(1.dp).height(24.dp).background(palette.ink.copy(alpha = 0.16f)))
+        GlassIconButton(
+            icon = Icons.AutoMirrored.Filled.List,
+            description = "List view",
+            active = viewMode == ViewMode.LIST,
+            dark = dark,
+            palette = palette,
+            semanticsBlock = { selected = viewMode == ViewMode.LIST },
+            onClick = { onViewModeToggle(ViewMode.LIST) }
+        )
+        GlassIconButton(
+            icon = Icons.Default.GridView,
+            description = "Grid view",
+            active = viewMode == ViewMode.GRID,
+            dark = dark,
+            palette = palette,
+            semanticsBlock = { selected = viewMode == ViewMode.GRID },
+            onClick = { onViewModeToggle(ViewMode.GRID) }
+        )
     }
 }
 
 @Composable
-private fun ViewModeIcon(
+private fun GlassIconButton(
     icon: ImageVector,
-    label: String,
-    isSelected: Boolean,
+    description: String,
+    active: Boolean,
+    dark: Boolean,
+    palette: ReferencePalette,
+    semanticsBlock: SemanticsPropertyReceiver.() -> Unit,
     onClick: () -> Unit
 ) {
-    val containerColor by animateColorAsState(
-        targetValue = if (isSelected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
+    val circle by animateColorAsState(
+        targetValue = if (active) palette.accent else Color.Transparent,
         animationSpec = tween(DesignSystem.AnimationDurationShort),
-        label = "view_selection"
+        label = "glass_button"
+    )
+    val tint by animateColorAsState(
+        targetValue = if (active) (if (dark) Color(0xFF163F36) else Color(0xFFFFFCF7)) else palette.ink.copy(alpha = 0.85f),
+        animationSpec = tween(DesignSystem.AnimationDurationShort),
+        label = "glass_icon"
     )
     IconButton(
         onClick = onClick,
-        modifier = Modifier.size(DesignSystem.MinimumTouchTarget)
-            .background(containerColor, MaterialTheme.shapes.small)
-            .semantics { selected = isSelected }
+        modifier = Modifier.size(DesignSystem.MinimumTouchTarget).semantics(properties = semanticsBlock)
     ) {
-        Icon(
-            icon,
-            contentDescription = label,
-            tint = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(DesignSystem.IconSizeMedium)
-        )
+        Box(Modifier.size(34.dp).background(circle, CircleShape), contentAlignment = Alignment.Center) {
+            Icon(icon, contentDescription = description, tint = tint, modifier = Modifier.size(20.dp))
+        }
     }
 }
 

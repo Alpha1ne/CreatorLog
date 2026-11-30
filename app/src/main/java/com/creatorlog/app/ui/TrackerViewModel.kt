@@ -43,7 +43,7 @@ enum class MatchLevel { EXACT, POSSIBLE, SIMILAR }
 
 enum class SongStatus { SCHEDULED, POSTED }
 
-data class MonthlyEarning(val monthYear: String, val amount: Double)
+data class MonthlyEarning(val monthYear: String, val amount: Double, val pendingAmount: Double = 0.0)
 
 data class PromotionStats(
     val totalEarnings: Double = 0.0,
@@ -759,6 +759,7 @@ class TrackerViewModel(
         var partially = 0.0
 
         val monthlyMap = mutableMapOf<String, Double>()
+        val pendingMap = mutableMapOf<String, Double>()
         val cal = Calendar.getInstance()
         val internalKeySdf = SimpleDateFormat("yyyy-MM", Locale.getDefault())
         val displayLabelSdf = SimpleDateFormat("MMM", Locale.getDefault())
@@ -772,6 +773,7 @@ class TrackerViewModel(
             val displayLabel = displayLabelSdf.format(c.time)
             last6MonthsInfo.add(internalKey to displayLabel)
             monthlyMap[internalKey] = 0.0
+            pendingMap[internalKey] = 0.0
         }
 
         promotions.forEach { promo ->
@@ -789,13 +791,27 @@ class TrackerViewModel(
                         monthlyMap[internalKey] = monthlyMap[internalKey]!! + promo.amount
                     }
                 }
-                PaymentStatus.PENDING -> pending += promo.amount
-                PaymentStatus.PARTIALLY_PAID -> partially += promo.amount
+                PaymentStatus.PENDING -> {
+                    pending += promo.amount
+                    cal.timeInMillis = promo.createdAt
+                    val internalKey = internalKeySdf.format(cal.time)
+                    if (pendingMap.containsKey(internalKey)) {
+                        pendingMap[internalKey] = pendingMap[internalKey]!! + promo.amount
+                    }
+                }
+                PaymentStatus.PARTIALLY_PAID -> {
+                    partially += promo.amount
+                    cal.timeInMillis = promo.createdAt
+                    val internalKey = internalKeySdf.format(cal.time)
+                    if (pendingMap.containsKey(internalKey)) {
+                        pendingMap[internalKey] = pendingMap[internalKey]!! + promo.amount
+                    }
+                }
             }
         }
 
         val monthlyEarningsList = last6MonthsInfo.map { (key, label) ->
-            MonthlyEarning(label, monthlyMap[key] ?: 0.0)
+            MonthlyEarning(label, monthlyMap[key] ?: 0.0, pendingMap[key] ?: 0.0)
         }
 
         return PromotionStats(

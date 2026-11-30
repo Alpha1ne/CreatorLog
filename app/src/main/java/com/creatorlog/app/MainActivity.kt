@@ -60,6 +60,10 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -427,9 +431,10 @@ fun MainAppScreen(
                     if (currentTab == TrackerTab.DASHBOARD) LandscapeBackdrop(Modifier.matchParentSize())
                     Column {
                         if (currentTab != TrackerTab.DASHBOARD) {
-                            LandscapeBackdrop(Modifier.fillMaxWidth().height(28.dp))
+                            LandscapeBackdrop(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars))
                         }
                 CenterAlignedTopAppBar(
+                    windowInsets = if (currentTab == TrackerTab.DASHBOARD) TopAppBarDefaults.windowInsets else WindowInsets(0, 0, 0, 0),
                     title = {
                         Text(
                             text = if (currentTab == TrackerTab.SONGS) "Content Library" else "CreatorLog",
@@ -548,45 +553,73 @@ fun FloatingNavigationBar(
 ) {
     val tabs = remember { TrackerTab.entries.toTypedArray() }
     val selectedIndex = tabs.indexOf(currentTab)
-    
-    // The existing animated index now drives the selected pill.
+
     val animatedIndex by animateFloatAsState(
         targetValue = selectedIndex.toFloat(),
         animationSpec = spring(dampingRatio = 1f, stiffness = Spring.StiffnessMediumLow),
         label = "navIndex"
     )
-    
+
+    val barColor = Color(0xFF163F36)
+    val circleColor = Color(0xFFC8DECA)
+    val activeIconColor = Color(0xFF163F36)
+    val idleIconColor = Color(0xFFF5F5E9)
+
     val barHeight = 64.dp
-    val forest = Color(0xFF163F36)
-    val largeLabels = LocalDensity.current.fontScale > 1.5f
-    BoxWithConstraints(
-        modifier = modifier.padding(horizontal = 16.dp).padding(bottom = 12.dp)
-            .navigationBarsPadding().fillMaxWidth()
-            .shadow(6.dp, RoundedCornerShape(40.dp))
-            .background(forest, RoundedCornerShape(40.dp))
-            .padding(6.dp)
-    ) {
-        val slotWidth = maxWidth / tabs.size
-        Box(Modifier.matchParentSize()) {
-            Box(Modifier.offset(x = slotWidth * animatedIndex).width(slotWidth).fillMaxHeight()
-                .background(Color(0xFFC8DECA), RoundedCornerShape(32.dp)))
+    val bumpRise = 28.dp
+    val bumpHalfWidth = 50.dp
+    val circleRadius = 29.dp
+    val circleCenterBelowBarTop = 7.dp
+    val iconSize = 24.dp
+    val iconLift = barHeight / 2 - circleCenterBelowBarTop
+    val bottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+
+    Box(modifier = modifier.fillMaxWidth().height(bumpRise + barHeight + bottomInset)) {
+        Canvas(modifier = Modifier.matchParentSize()) {
+            val slot = size.width / tabs.size
+            val cx = animatedIndex * slot + slot / 2f
+            val barTop = bumpRise.toPx()
+            val half = bumpHalfWidth.toPx()
+            val path = Path().apply {
+                moveTo(0f, barTop)
+                lineTo(cx - half, barTop)
+                cubicTo(cx - half * 0.45f, barTop, cx - half * 0.55f, 0f, cx, 0f)
+                cubicTo(cx + half * 0.55f, 0f, cx + half * 0.45f, barTop, cx + half, barTop)
+                lineTo(size.width, barTop)
+                lineTo(size.width, size.height)
+                lineTo(0f, size.height)
+                close()
+            }
+            drawPath(path, barColor)
+            drawCircle(circleColor, circleRadius.toPx(), Offset(cx, barTop + circleCenterBelowBarTop.toPx()))
         }
-        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
-            tabs.forEachIndexed { i, tab ->
-                val active = selectedIndex == i
-                Column(
-                    modifier = Modifier.weight(1f).fillMaxHeight().heightIn(min = barHeight)
-                        .clip(RoundedCornerShape(32.dp))
-                        .semantics { selected = active }
+
+        Row(modifier = Modifier.fillMaxSize().padding(top = bumpRise, bottom = bottomInset)) {
+            tabs.forEachIndexed { index, tab ->
+                val active = selectedIndex == index
+                val progress by animateFloatAsState(
+                    targetValue = if (active) 1f else 0f,
+                    animationSpec = spring(dampingRatio = 1f, stiffness = Spring.StiffnessMediumLow),
+                    label = "navItem$index"
+                )
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .semantics {
+                            selected = active
+                            contentDescription = tab.title
+                        }
                         .clickable(role = Role.Tab, onClick = { onTabSelected(tab) })
-                        .testTag(tab.tag).padding(horizontal = 4.dp, vertical = 4.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically)
+                        .testTag(tab.tag),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Icon(painterResource(if (active) tab.selectedIconRes else tab.unselectedIconRes),
-                        contentDescription = null, tint = if (active) Color(0xFF163F36) else Color(0xFFF5F5E9), modifier = Modifier.size(24.dp))
-                    Text(tab.title, color = if (active) Color(0xFF163F36) else Color(0xFFF5F5E9),
-                        fontSize = if (largeLabels) 9.sp else 12.sp, letterSpacing = 0.sp, lineHeight = if (largeLabels) 12.sp else 14.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center)
+                    Icon(
+                        painter = painterResource(tab.unselectedIconRes),
+                        contentDescription = null,
+                        tint = lerp(idleIconColor, activeIconColor, progress),
+                        modifier = Modifier.size(iconSize).offset(y = -(iconLift * progress))
+                    )
                 }
             }
         }

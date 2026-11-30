@@ -76,6 +76,13 @@ fun DashboardScreen(
     }
 
     val lazyListState = rememberLazyListState()
+    val density = LocalDensity.current
+    val fadeAlpha by remember {
+        derivedStateOf {
+            if (lazyListState.firstVisibleItemIndex > 0) 1f
+            else (lazyListState.firstVisibleItemScrollOffset / with(density) { 56.dp.toPx() }).coerceIn(0f, 1f)
+        }
+    }
 
     var selectedDateHub by remember { mutableStateOf<Long?>(null) }
     var hubSongs by remember { mutableStateOf<List<SongPost>>(emptyList()) }
@@ -85,9 +92,10 @@ fun DashboardScreen(
     var showReminderDialog by remember { mutableStateOf(false) }
     var showIdeaDialog by remember { mutableStateOf(false) }
 
-    LazyColumn(
-        state = lazyListState,
-        modifier = modifier.fillMaxSize().background(referencePalette.background).navigationBarsPadding(),
+    Box(modifier = modifier.fillMaxSize().background(referencePalette.background)) {
+        LazyColumn(
+            state = lazyListState,
+            modifier = Modifier.fillMaxSize().navigationBarsPadding(),
         contentPadding = PaddingValues(
             start = DesignSystem.ScreenPadding,
             top = DesignSystem.SpacingSmall,
@@ -218,6 +226,22 @@ fun DashboardScreen(
                 scope.launch { snackbarHostState.showSnackbar("Idea created") }
             }
         )
+    }
+
+    // Soft fade overlay at top edge of Dashboard content area (fades in as user scrolls)
+    Spacer(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(56.dp)
+            .alpha(fadeAlpha)
+            .background(
+                brush = Brush.verticalGradient(
+                    0f to referencePalette.background,
+                    0.45f to referencePalette.background.copy(alpha = 0.85f),
+                    1f to referencePalette.background.copy(alpha = 0f)
+                )
+            )
+    )
     }
 }
 

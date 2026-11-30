@@ -20,6 +20,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -48,10 +49,14 @@ import java.text.NumberFormat
 import java.text.SimpleDateFormat
 import java.util.*
 
+@Composable
+private fun pendingColor(): Color = if (MaterialTheme.colorScheme.background.luminance() < 0.5f) creatorLogStatusColors.warning else Color(0xFFC9A04E)
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PromotionStatsCard(stats: PromotionStats, hasPromotions: Boolean, onViewAll: () -> Unit, onAddPromotion: () -> Unit) {
     val palette = referencePalette
+    val pendingCol = pendingColor()
     MaterialTheme(colorScheme = MaterialTheme.colorScheme.copy(primary = palette.accent, surface = palette.surface, onSurface = palette.ink, onSurfaceVariant = palette.secondary, outlineVariant = palette.soft)) {
     Surface(shape = RoundedCornerShape(24.dp), color = palette.surface, contentColor = palette.ink, shadowElevation = 4.dp, border = androidx.compose.foundation.BorderStroke(1.dp, palette.edge), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -73,7 +78,7 @@ fun PromotionStatsCard(stats: PromotionStats, hasPromotions: Boolean, onViewAll:
                 val summaryWidth = 84.dp * LocalDensity.current.fontScale
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp), maxItemsInEachRow = 3) {
                     EarningSummaryItem("Paid", stats.paidEarnings, creatorLogStatusColors.success, Modifier.weight(1f).widthIn(min = summaryWidth))
-                    EarningSummaryItem("Pending", stats.pendingEarnings, creatorLogStatusColors.warning, Modifier.weight(1f).widthIn(min = summaryWidth))
+                    EarningSummaryItem("Pending", stats.pendingEarnings, pendingCol, Modifier.weight(1f).widthIn(min = summaryWidth))
                     EarningSummaryItem("Partial", stats.partiallyPaidEarnings, creatorLogStatusColors.warning, Modifier.weight(1f).widthIn(min = summaryWidth))
                 }
             }
@@ -90,66 +95,169 @@ fun PromotionStatsCard(stats: PromotionStats, hasPromotions: Boolean, onViewAll:
 @Composable
 fun MonthlyEarningsChart(earnings: List<com.creatorlog.app.ui.MonthlyEarning>) {
     if (earnings.isEmpty()) return
-    val maxVal = earnings.maxOfOrNull { it.amount }?.coerceAtLeast(1.0) ?: 1.0
+    val maxVal = earnings.maxOfOrNull { it.amount + it.pendingAmount }?.coerceAtLeast(1.0) ?: 1.0
     val maxBarHeight = 85.dp
-    val amounts = earnings.map { if (it.amount == 0.0) "₹0" else formatCurrency(it.amount).removeSuffix(".00") }
+    val pendingCol = pendingColor()
+    val amounts = earnings.map {
+        val total = it.amount + it.pendingAmount
+        if (total == 0.0) "₹0" else formatCurrency(total).removeSuffix(".00")
+    }
     val textStyle = MaterialTheme.typography.labelSmall
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
     val minimumColumn = with(density) {
         (earnings.indices.maxOf { index ->
-            maxOf(measurer.measure(AnnotatedString(amounts[index]), textStyle).size.width,
-                measurer.measure(AnnotatedString(earnings[index].monthYear), textStyle).size.width)
+            maxOf(
+                measurer.measure(AnnotatedString(amounts[index]), textStyle).size.width,
+                measurer.measure(AnnotatedString(earnings[index].monthYear), textStyle).size.width
+            )
         }).toDp() + 12.dp
     }.coerceAtLeast(40.dp)
+
     var revealed by rememberSaveable(earnings) { mutableStateOf(false) }
-    val reveal = remember(earnings) { Animatable(if (revealed) 1f else 0f) }
+    val progressMs = remember(earnings) { Animatable(if (revealed) 1600f else 0f) }
     LaunchedEffect(earnings) {
         if (!revealed) {
-            reveal.animateTo(1f, tween(DesignSystem.AnimationDurationLong, easing = FastOutSlowInEasing))
+            progressMs.animateTo(1600f, tween(1600, easing = LinearEasing))
             revealed = true
         }
     }
+
     BoxWithConstraints(Modifier.fillMaxWidth().testTag("monthly_earnings_chart")) {
-        val columnWidth = maxOf(minimumColumn, (maxWidth - 8.dp * (earnings.size - 1)) / earnings.size)
-        val needsScroll = columnWidth * earnings.size + 8.dp * (earnings.size - 1) > maxWidth
-        Column {
-        Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Bottom
-        ) {
-            earnings.forEachIndexed { index, earning ->
-                val barHeight = maxBarHeight * (earning.amount / maxVal).toFloat().coerceIn(0f, 1f)
-                Column(
-                    Modifier.width(columnWidth).semantics(mergeDescendants = true) {
-                        contentDescription = "${earning.monthYear} ${formatCurrency(earning.amount)}"
-                    }, horizontalAlignment = Alignment.CenterHorizontally
+        val columnWidth = maxOf(minimumColumn, (this.maxWidth - 8.dp * (earnings.size - 1)) / earnings.size)
+        val needsScroll = columnWidth * earnings.size + 8.dp * (earnings.size - 1) > this.maxWidth
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            // Legend Row
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(16.dp),
+                horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.Start),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    // Reserve equal plot height. Labels always show the final real amount;
-                    // the entrance mask reveals geometry without changing the dataset or scale.
-                    Spacer(Modifier.height(maxBarHeight - barHeight))
-                    Text(amounts[index], style = textStyle, color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
-                    Spacer(Modifier.height(4.dp))
-                    Box(Modifier.fillMaxWidth().height(barHeight), contentAlignment = Alignment.BottomCenter) {
-                        if (earning.amount > 0.0) {
-                            Box(Modifier.width(24.dp).fillMaxHeight()
-                                .drawWithContent {
-                                    clipRect(top = size.height * (1f - reveal.value)) { this@drawWithContent.drawContent() }
-                                }
-                                .clip(RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp))
-                                .background(MaterialTheme.colorScheme.primary))
-                        }
-                    }
-                    // All columns share this baseline; a zero has no filled bar above it.
-                    HorizontalDivider(Modifier.width(24.dp), color = MaterialTheme.colorScheme.outline)
-                    Spacer(Modifier.height(6.dp))
-                    Text(earning.monthYear, style = textStyle, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                    Box(
+                        modifier = Modifier
+                            .size(10.dp)
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(MaterialTheme.colorScheme.primary)
+                    )
+                    Text(
+                        text = "Paid",
+                        style = textStyle,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(10.dp)
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(pendingCol)
+                    )
+                    Text(
+                        text = "Pending",
+                        style = textStyle,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
-        }
-        if (needsScroll) {
-            Text("Swipe to see all months", style = textStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
+
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Bottom
+            ) {
+                earnings.forEachIndexed { index, earning ->
+                    val currTime = progressMs.value
+                    val paidDelay = index * 120f
+                    val paidProgressRaw = ((currTime - paidDelay).coerceIn(0f, 600f) / 600f)
+                    val paidProgress = FastOutSlowInEasing.transform(paidProgressRaw)
+
+                    val pendingDelay = index * 120f + 400f
+                    val pendingProgressRaw = ((currTime - pendingDelay).coerceIn(0f, 550f) / 550f)
+                    val pendingProgress = FastOutSlowInEasing.transform(pendingProgressRaw)
+
+                    val labelDelay = index * 120f + 750f
+                    val labelAlpha = (currTime - labelDelay).coerceIn(0f, 250f) / 250f
+
+                    val paidAmt = earning.amount
+                    val pendingAmt = earning.pendingAmount
+                    val totalAmt = paidAmt + pendingAmt
+                    val totalBarHeight = maxBarHeight * (totalAmt / maxVal).toFloat().coerceIn(0f, 1f)
+                    val hasBoth = paidAmt > 0.0 && pendingAmt > 0.0
+                    val gapDp = if (hasBoth) 2.dp else 0.dp
+                    val availableHeight = (totalBarHeight - gapDp).coerceAtLeast(0.dp)
+
+                    val paidTargetHeight = if (totalAmt > 0.0) availableHeight * (paidAmt / totalAmt).toFloat() else 0.dp
+                    val pendingTargetHeight = if (totalAmt > 0.0) availableHeight * (pendingAmt / totalAmt).toFloat() else 0.dp
+
+                    val paidCurrentHeight = paidTargetHeight * paidProgress
+                    val pendingCurrentHeight = pendingTargetHeight * pendingProgress
+
+                    Column(
+                        Modifier.width(columnWidth).semantics(mergeDescendants = true) {
+                            contentDescription = "${earning.monthYear} Paid ${formatCurrency(paidAmt)}, Pending ${formatCurrency(pendingAmt)}"
+                        }, horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Spacer(Modifier.height((maxBarHeight - totalBarHeight).coerceAtLeast(0.dp)))
+                        Text(
+                            text = amounts[index],
+                            style = textStyle,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            modifier = Modifier.alpha(if (revealed) 1f else labelAlpha)
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Box(Modifier.fillMaxWidth().height(totalBarHeight), contentAlignment = Alignment.BottomCenter) {
+                            Column(
+                                modifier = Modifier.width(24.dp).fillMaxHeight(),
+                                verticalArrangement = Arrangement.Bottom,
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                if (pendingAmt > 0.0 && pendingCurrentHeight > 0.dp) {
+                                    val pendingShape = RoundedCornerShape(topStart = 9.dp, topEnd = 9.dp, bottomStart = 3.dp, bottomEnd = 3.dp)
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(pendingCurrentHeight)
+                                            .clip(pendingShape)
+                                            .background(pendingCol)
+                                    )
+                                }
+                                if (hasBoth && pendingCurrentHeight > 0.dp && paidCurrentHeight > 0.dp) {
+                                    Spacer(modifier = Modifier.height(2.dp))
+                                }
+                                if (paidAmt > 0.0 && paidCurrentHeight > 0.dp) {
+                                    val paidShape = if (pendingAmt > 0.0) {
+                                        RoundedCornerShape(topStart = 3.dp, topEnd = 3.dp, bottomStart = 3.dp, bottomEnd = 3.dp)
+                                    } else {
+                                        RoundedCornerShape(topStart = 9.dp, topEnd = 9.dp, bottomStart = 3.dp, bottomEnd = 3.dp)
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(paidCurrentHeight)
+                                            .clip(paidShape)
+                                            .background(MaterialTheme.colorScheme.primary)
+                                    )
+                                }
+                            }
+                        }
+                        HorizontalDivider(Modifier.width(24.dp), color = MaterialTheme.colorScheme.outline)
+                        Spacer(Modifier.height(6.dp))
+                        Text(earning.monthYear, style = textStyle, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                    }
+                }
+            }
+            if (needsScroll) {
+                Text("Swipe to see all months", style = textStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
     }
 }
